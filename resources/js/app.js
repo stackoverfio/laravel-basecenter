@@ -1,9 +1,11 @@
 import './bootstrap';
 import { Livewire, Alpine } from '../../vendor/livewire/livewire/dist/livewire.esm';
+import Sortable from 'sortablejs';
 
 window.widgetCard = function widgetCard(initial) {
     return {
         ...initial,
+        isEditorMode: Boolean(initial.editorMode ?? false),
         enabled: initial.enabled ?? true,
         state: 'pending',
         stateLabel: 'Loading',
@@ -357,6 +359,14 @@ window.widgetCard = function widgetCard(initial) {
         },
 
         applyControls(domain, attributes, capabilities) {
+            if (this.isEditorMode) {
+                this.canControl = false;
+                this.canDim = false;
+                this.canColor = false;
+                this.controlPanelOpen = false;
+                return;
+            }
+
             if (domain === 'switch') {
                 this.canControl = Boolean(capabilities.controllable ?? true);
                 this.canDim = false;
@@ -531,6 +541,10 @@ window.widgetCard = function widgetCard(initial) {
         },
 
         async sendAction(action, value = null) {
+            if (this.isEditorMode) {
+                return;
+            }
+
             if (this.controlBusy) {
                 return;
             }
@@ -712,11 +726,361 @@ const updateStickyState = () => {
     });
 };
 
+const sortableInstances = new WeakMap();
+
+const getWireFromElement = (el) => {
+    const root = el.closest('[wire\\:id]');
+    if (!root) {
+        return null;
+    }
+    const id = root.getAttribute('wire:id');
+    if (!id) {
+        return null;
+    }
+    return Livewire.find(id);
+};
+
+const initSortableBoards = () => {
+    document.querySelectorAll('[data-dnd-list]').forEach((list) => {
+        if (sortableInstances.has(list)) {
+            return;
+        }
+
+        const kind = list.dataset.dndList;
+        const methodName = kind === 'shortcuts' ? 'reorderShortcuts' : 'reorderWidgets';
+
+        const sortable = Sortable.create(list, {
+            draggable: '.dnd-sort-item[data-id]',
+            animation: 180,
+            easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+            ghostClass: 'dnd-sortable-ghost',
+            chosenClass: 'dnd-sortable-chosen',
+            dragClass: 'dnd-dragging',
+            forceFallback: true,
+            fallbackOnBody: true,
+            swapThreshold: 0.68,
+            delayOnTouchOnly: true,
+            delay: 150,
+            touchStartThreshold: 8,
+            filter: 'button:not(.dnd-drag-surface), a, input, select, textarea, [data-no-drag]',
+            preventOnFilter: false,
+            onStart: () => {
+                list.querySelectorAll('.dnd-drop-target').forEach((node) => node.classList.remove('dnd-drop-target'));
+            },
+            onMove: (evt) => {
+                list.querySelectorAll('.dnd-drop-target').forEach((node) => node.classList.remove('dnd-drop-target'));
+                if (evt.related && evt.related.matches('.dnd-sort-item[data-id]')) {
+                    evt.related.classList.add('dnd-drop-target');
+                }
+                return true;
+            },
+            onEnd: () => {
+                list.querySelectorAll('.dnd-drop-target').forEach((node) => node.classList.remove('dnd-drop-target'));
+                const wire = getWireFromElement(list);
+                if (!wire || typeof wire[methodName] !== 'function') {
+                    return;
+                }
+                const ids = Array.from(list.querySelectorAll('.dnd-sort-item[data-id]'))
+                    .map((node) => parseInt(node.dataset.id, 10))
+                    .filter((id) => Number.isFinite(id));
+                if (ids.length > 0) {
+                    wire[methodName](ids);
+                }
+            },
+        });
+
+        sortableInstances.set(list, sortable);
+    });
+};
+
 window.addEventListener('scroll', updateStickyState, { passive: true });
 window.addEventListener('resize', updateStickyState);
-document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(updateStickyState));
-document.addEventListener('livewire:navigated', () => requestAnimationFrame(updateStickyState));
-document.addEventListener('livewire:initialized', () => requestAnimationFrame(updateStickyState));
+document.addEventListener('DOMContentLoaded', () => {
+    requestAnimationFrame(updateStickyState);
+    requestAnimationFrame(initSortableBoards);
+});
+document.addEventListener('livewire:navigated', () => {
+    requestAnimationFrame(updateStickyState);
+    requestAnimationFrame(initSortableBoards);
+});
+document.addEventListener('livewire:initialized', () => {
+    requestAnimationFrame(updateStickyState);
+    requestAnimationFrame(initSortableBoards);
+});
+
+window.dndBoard = {
+    pointerSession: null,
+
+    start(el, event, id) {
+        el.classList.add('dnd-dragging');
+        el.dataset.dragMoved = '0';
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', String(id));
+
+        const ghost = el.cloneNode(true);
+        ghost.classList.add('dnd-ghost');
+        ghost.style.width = `${el.offsetWidth}px`;
+        ghost.style.position = 'fixed';
+        ghost.style.top = '-1000px';
+        ghost.style.left = '-1000px';
+        document.body.appendChild(ghost);
+        event.dataTransfer.setDragImage(ghost, Math.min(42, Math.round(el.offsetWidth / 4)), 24);
+        el._dragGhost = ghost;
+    },
+
+    end(el) {
+        el.classList.remove('dnd-dragging');
+        if (el._dragGhost) {
+            el._dragGhost.remove();
+            el._dragGhost = null;
+        }
+        document.querySelectorAll('.dnd-drop-target').forEach((node) => node.classList.remove('dnd-drop-target'));
+        document.querySelectorAll('.dnd-insert-before, .dnd-insert-after').forEach((node) => {
+            node.classList.remove('dnd-insert-before', 'dnd-insert-after');
+        });
+        if (el.parentElement) {
+            el.parentElement._dndLastTargetId = null;
+            el.parentElement._dndLastInsertAfter = null;
+            el.parentElement._dndRafLocked = false;
+        }
+    },
+
+    over(el, event) {
+        if (el.classList.contains('dnd-dragging')) {
+            return;
+        }
+
+        if (event?.dataTransfer) {
+            event.dataTransfer.dropEffect = 'move';
+        }
+
+        el.classList.add('dnd-drop-target');
+        const list = el.parentElement;
+        const dragging = list?.querySelector('.dnd-dragging');
+        if (!list || !dragging || dragging === el) {
+            return;
+        }
+
+        if (list._dndRafLocked) {
+            return;
+        }
+        list._dndRafLocked = true;
+        requestAnimationFrame(() => {
+            list._dndRafLocked = false;
+        });
+
+        list.querySelectorAll('.dnd-insert-before, .dnd-insert-after').forEach((node) => {
+            node.classList.remove('dnd-insert-before', 'dnd-insert-after');
+        });
+
+        const before = this.capturePositions(list);
+        const rect = el.getBoundingClientRect();
+        const centerX = rect.left + (rect.width / 2);
+        const centerY = rect.top + (rect.height / 2);
+        const dx = Math.abs(event.clientX - centerX);
+        const dy = Math.abs(event.clientY - centerY);
+        const axisX = dx > dy;
+        const offset = axisX ? (event.clientX - centerX) : (event.clientY - centerY);
+        const deadZone = axisX ? Math.max(18, rect.width * 0.08) : Math.max(14, rect.height * 0.12);
+        const targetId = String(el.dataset.id ?? '');
+        const lastTargetId = String(list._dndLastTargetId ?? '');
+        const hasStableDecision = targetId !== '' && targetId === lastTargetId && typeof list._dndLastInsertAfter === 'boolean';
+        const insertAfter = Math.abs(offset) <= deadZone && hasStableDecision
+            ? list._dndLastInsertAfter
+            : (offset > 0);
+        list._dndLastTargetId = targetId;
+        list._dndLastInsertAfter = insertAfter;
+        el.classList.add(insertAfter ? 'dnd-insert-after' : 'dnd-insert-before');
+        const targetNode = insertAfter ? el.nextElementSibling : el;
+
+        if (targetNode !== dragging) {
+            list.insertBefore(dragging, targetNode);
+            dragging.dataset.dragMoved = '1';
+            this.animateReorder(list, before);
+        }
+    },
+
+    leave(el) {
+        el.classList.remove('dnd-drop-target');
+        el.classList.remove('dnd-insert-before', 'dnd-insert-after');
+    },
+
+    drop(el, wire, methodName) {
+        el.classList.remove('dnd-drop-target');
+        el.classList.remove('dnd-insert-before', 'dnd-insert-after');
+        const list = el.closest('[data-dnd-list]');
+        if (!list) {
+            return;
+        }
+        list._dndLastTargetId = null;
+        list._dndLastInsertAfter = null;
+        list._dndRafLocked = false;
+
+        const ids = Array.from(list.querySelectorAll('.dnd-sort-item[data-id]'))
+            .filter((node) => !node.classList.contains('editor-add-card'))
+            .map((node) => parseInt(node.dataset.id, 10))
+            .filter((id) => Number.isFinite(id));
+
+        if (ids.length > 0 && typeof wire?.[methodName] === 'function') {
+            wire[methodName](ids);
+        }
+    },
+
+    pointerStart(el, event) {
+        if (event.pointerType === 'mouse') {
+            return;
+        }
+        if (!event.isPrimary) {
+            return;
+        }
+        const handle = event.target instanceof Element ? event.target.closest('[data-dnd-handle]') : null;
+        if (!handle) {
+            return;
+        }
+
+        const list = el.closest('[data-dnd-list]');
+        if (!list) {
+            return;
+        }
+
+        this.pointerSession = {
+            pointerId: event.pointerId,
+            el,
+            list,
+            startX: event.clientX,
+            startY: event.clientY,
+            active: false,
+            moved: false,
+            holdTimer: setTimeout(() => {
+                if (!this.pointerSession || this.pointerSession.el !== el) {
+                    return;
+                }
+                this.pointerSession.active = true;
+                el.classList.add('dnd-dragging');
+                el.dataset.dragMoved = '0';
+
+                const ghost = el.cloneNode(true);
+                ghost.classList.add('dnd-ghost', 'dnd-touch-ghost');
+                ghost.style.width = `${el.offsetWidth}px`;
+                ghost.style.position = 'fixed';
+                ghost.style.left = '0px';
+                ghost.style.top = '0px';
+                ghost.style.pointerEvents = 'none';
+                ghost.style.zIndex = '9999';
+                document.body.appendChild(ghost);
+                this.pointerSession.ghost = ghost;
+
+                try {
+                    el.setPointerCapture(event.pointerId);
+                } catch (_) {
+                    // no-op
+                }
+                this.pointerMove(el, event);
+            }, 170),
+        };
+    },
+
+    pointerMove(el, event) {
+        const s = this.pointerSession;
+        if (!s || s.el !== el || s.pointerId !== event.pointerId) {
+            return;
+        }
+
+        const dx = Math.abs(event.clientX - s.startX);
+        const dy = Math.abs(event.clientY - s.startY);
+        if (!s.active) {
+            if (dx > 10 || dy > 10) {
+                clearTimeout(s.holdTimer);
+                this.pointerSession = null;
+            }
+            return;
+        }
+
+        event.preventDefault();
+        s.moved = true;
+        if (s.ghost) {
+            s.ghost.style.transform = `translate(${event.clientX + 8}px, ${event.clientY + 10}px)`;
+        }
+
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.dnd-sort-item[data-id]');
+        if (!target || target === s.el || target.closest('[data-dnd-list]') !== s.list) {
+            return;
+        }
+
+        this.over(target, event);
+    },
+
+    pointerEnd(el, event, wire, methodName) {
+        const s = this.pointerSession;
+        if (!s || s.el !== el || s.pointerId !== event.pointerId) {
+            return;
+        }
+
+        clearTimeout(s.holdTimer);
+        if (!s.active) {
+            this.pointerSession = null;
+            return;
+        }
+
+        event.preventDefault();
+        if (s.ghost) {
+            s.ghost.remove();
+        }
+        el.classList.remove('dnd-dragging');
+        if (s.moved) {
+            el.dataset.dragMoved = '1';
+        }
+
+        this.drop(el, wire, methodName);
+        this.end(el);
+        this.pointerSession = null;
+    },
+
+    pointerCancel(el, event) {
+        const s = this.pointerSession;
+        if (!s || s.el !== el || s.pointerId !== event.pointerId) {
+            return;
+        }
+        clearTimeout(s.holdTimer);
+        if (s.ghost) {
+            s.ghost.remove();
+        }
+        this.end(el);
+        this.pointerSession = null;
+    },
+
+    capturePositions(list) {
+        const positions = new Map();
+        list.querySelectorAll('.dnd-sort-item[data-id]').forEach((node) => {
+            positions.set(node.dataset.id, node.getBoundingClientRect());
+        });
+        return positions;
+    },
+
+    animateReorder(list, beforePositions) {
+        list.querySelectorAll('.dnd-sort-item[data-id]').forEach((node) => {
+            const key = node.dataset.id;
+            const before = beforePositions.get(key);
+            if (!before) {
+                return;
+            }
+
+            const after = node.getBoundingClientRect();
+            const deltaX = before.left - after.left;
+            const deltaY = before.top - after.top;
+            if (deltaX === 0 && deltaY === 0) {
+                return;
+            }
+
+            node.style.transition = 'none';
+            node.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
+            requestAnimationFrame(() => {
+                node.style.transition = 'transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1)';
+                node.style.transform = '';
+            });
+        });
+    },
+};
 
 window.Alpine = Alpine;
 window.Livewire = Livewire;

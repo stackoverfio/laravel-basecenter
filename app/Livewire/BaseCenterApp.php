@@ -2,9 +2,11 @@
 
 namespace App\Livewire;
 
+use App\Models\AppSetting;
 use App\Models\Shortcut;
 use App\Models\Widget;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
@@ -12,21 +14,9 @@ use Livewire\Component;
 
 class BaseCenterApp extends Component
 {
-    private const SHORTCUT_COLORS = ['slate', 'sky', 'blue', 'teal', 'emerald', 'lime', 'amber', 'orange', 'rose', 'violet'];
+    private const SHORTCUT_COLORS = AppSetting::SHORTCUT_COLORS;
 
-    private const SHORTCUT_ICONS = [
-        'home',
-        'server-stack',
-        'cpu-chip',
-        'shield-check',
-        'squares-2x2',
-        'chart-bar',
-        'globe-alt',
-        'wrench-screwdriver',
-        'cloud',
-        'bolt',
-        'link',
-    ];
+    private const SHORTCUT_ICONS = AppSetting::SHORTCUT_ICONS;
 
     #[Url(as: 'mode', except: 'dashboard')]
     public string $mode = 'dashboard';
@@ -52,6 +42,7 @@ class BaseCenterApp extends Component
         'color' => 'slate',
         'order' => 10,
         'enabled' => true,
+        'local_only' => false,
     ];
 
     public array $widgetForm = [
@@ -86,15 +77,18 @@ class BaseCenterApp extends Component
         $this->editingId = null;
         $this->modalType = 'shortcut';
 
+        $iconColors = $this->shortcutIconColorDefaults();
+        $defaultIcon = 'link';
         $nextOrder = ((int) Shortcut::query()->max('order')) + 10;
 
         $this->shortcutForm = [
             'title' => '',
             'url' => '',
-            'icon' => 'link',
-            'color' => 'slate',
+            'icon' => $defaultIcon,
+            'color' => $iconColors[$defaultIcon] ?? 'slate',
             'order' => $nextOrder > 0 ? $nextOrder : 10,
             'enabled' => true,
+            'local_only' => false,
         ];
 
         $this->resetValidation();
@@ -115,6 +109,7 @@ class BaseCenterApp extends Component
             'color' => $shortcut->color ?: 'slate',
             'order' => (int) $shortcut->order,
             'enabled' => (bool) $shortcut->enabled,
+            'local_only' => (bool) $shortcut->local_only,
         ];
 
         $this->resetValidation();
@@ -123,22 +118,24 @@ class BaseCenterApp extends Component
 
     public function saveShortcut(): void
     {
+        $iconColors = $this->shortcutIconColorDefaults();
         $validated = $this->validate([
             'shortcutForm.title' => ['required', 'string', 'max:120'],
             'shortcutForm.url' => ['required', 'url:http,https', 'max:2048'],
             'shortcutForm.icon' => ['required', Rule::in(self::SHORTCUT_ICONS)],
-            'shortcutForm.color' => ['nullable', Rule::in(self::SHORTCUT_COLORS)],
             'shortcutForm.order' => ['required', 'integer', 'min:0', 'max:100000'],
             'shortcutForm.enabled' => ['boolean'],
+            'shortcutForm.local_only' => ['boolean'],
         ]);
 
         $payload = [
             'title' => $validated['shortcutForm']['title'],
             'url' => $validated['shortcutForm']['url'],
             'icon' => $validated['shortcutForm']['icon'],
-            'color' => $validated['shortcutForm']['color'] ?: null,
+            'color' => $iconColors[$validated['shortcutForm']['icon']] ?? 'slate',
             'order' => (int) $validated['shortcutForm']['order'],
             'enabled' => (bool) $validated['shortcutForm']['enabled'],
+            'local_only' => (bool) $validated['shortcutForm']['local_only'],
         ];
 
         if ($this->editing && $this->editingId) {
@@ -159,14 +156,160 @@ class BaseCenterApp extends Component
         session()->flash('status', 'Shortcut aggiornato.');
     }
 
+    public function updatedShortcutFormIcon(string $icon): void
+    {
+        if ($this->modalType !== 'shortcut') {
+            return;
+        }
+
+        $iconColors = $this->shortcutIconColorDefaults();
+        if (isset($iconColors[$icon])) {
+            $this->shortcutForm['color'] = $iconColors[$icon];
+        }
+    }
+
+    public function moveShortcut(int $draggedId, int $targetId): void
+    {
+        if ($draggedId === $targetId) {
+            return;
+        }
+
+        $ordered = Shortcut::query()->ordered()->get();
+        $dragged = $ordered->firstWhere('id', $draggedId);
+        $target = $ordered->firstWhere('id', $targetId);
+        if (! $dragged || ! $target) {
+            return;
+        }
+
+        $withoutDragged = $ordered->reject(fn (Shortcut $item) => $item->id === $draggedId)->values();
+        $targetIndex = $withoutDragged->search(fn (Shortcut $item) => $item->id === $targetId);
+        if ($targetIndex === false) {
+            return;
+        }
+
+        $newOrder = $withoutDragged->slice(0, $targetIndex)
+            ->push($dragged)
+            ->concat($withoutDragged->slice($targetIndex))
+            ->values();
+
+        DB::transaction(function () use ($newOrder): void {
+            foreach ($newOrder as $index => $shortcut) {
+                $order = ($index + 1) * 10;
+                if ((int) $shortcut->order !== $order) {
+                    $shortcut->update(['order' => $order]);
+                }
+            }
+        });
+    }
+
+    public function reorderShortcuts(array $orderedIds): void
+    {
+        $orderedIds = collect($orderedIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->values()
+            ->all();
+
+        if ($orderedIds === []) {
+            return;
+        }
+
+        $existingCount = Shortcut::query()->whereIn('id', $orderedIds)->count();
+        if ($existingCount !== count($orderedIds)) {
+            return;
+        }
+
+        DB::transaction(function () use ($orderedIds): void {
+            foreach ($orderedIds as $index => $id) {
+                Shortcut::query()->whereKey($id)->update([
+                    'order' => ($index + 1) * 10,
+                ]);
+            }
+        });
+    }
+
+    public function moveWidget(int $draggedId, int $targetId): void
+    {
+        if ($draggedId === $targetId) {
+            return;
+        }
+
+        $ordered = Widget::query()->ordered()->get();
+        $dragged = $ordered->firstWhere('id', $draggedId);
+        $target = $ordered->firstWhere('id', $targetId);
+        if (! $dragged || ! $target) {
+            return;
+        }
+
+        $withoutDragged = $ordered->reject(fn (Widget $item) => $item->id === $draggedId)->values();
+        $targetIndex = $withoutDragged->search(fn (Widget $item) => $item->id === $targetId);
+        if ($targetIndex === false) {
+            return;
+        }
+
+        $newOrder = $withoutDragged->slice(0, $targetIndex)
+            ->push($dragged)
+            ->concat($withoutDragged->slice($targetIndex))
+            ->values();
+
+        DB::transaction(function () use ($newOrder): void {
+            foreach ($newOrder as $index => $widget) {
+                $order = ($index + 1) * 10;
+                if ((int) $widget->order !== $order) {
+                    $widget->update(['order' => $order]);
+                }
+            }
+        });
+    }
+
+    public function reorderWidgets(array $orderedIds): void
+    {
+        $orderedIds = collect($orderedIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0)
+            ->values()
+            ->all();
+
+        if ($orderedIds === []) {
+            return;
+        }
+
+        $existingCount = Widget::query()->whereIn('id', $orderedIds)->count();
+        if ($existingCount !== count($orderedIds)) {
+            return;
+        }
+
+        DB::transaction(function () use ($orderedIds): void {
+            foreach ($orderedIds as $index => $id) {
+                Widget::query()->whereKey($id)->update([
+                    'order' => ($index + 1) * 10,
+                ]);
+            }
+        });
+    }
+
     public function deleteShortcut(int $shortcutId): void
     {
         Shortcut::query()->findOrFail($shortcutId)->delete();
         session()->flash('status', 'Shortcut eliminato.');
     }
 
-    public function openCreateWidget(): void
+    public function openWidgetPicker(): void
     {
+        $this->editing = false;
+        $this->editingId = null;
+        $this->modalType = 'widget-picker';
+        $this->resetValidation();
+        $this->showModal = true;
+    }
+
+    public function openCreateWidget(string $type = 'json'): void
+    {
+        $allowedTypes = ['json', 'ha_entity', 'ha_env_combo', 'ha_pihole_combo', 'ha_speedtest_combo'];
+        if (! in_array($type, $allowedTypes, true)) {
+            $type = 'json';
+        }
+
         $this->editing = false;
         $this->editingId = null;
         $this->modalType = 'widget';
@@ -176,7 +319,7 @@ class BaseCenterApp extends Component
         $this->widgetForm = [
             'key' => '',
             'title' => '',
-            'type' => 'json',
+            'type' => $type,
             'endpoint_url' => '',
             'refresh_seconds' => 30,
             'order' => $nextOrder > 0 ? $nextOrder : 10,
@@ -335,10 +478,14 @@ class BaseCenterApp extends Component
 
     public function getEnabledShortcutsProperty(): Collection
     {
-        return Shortcut::query()
-            ->where('enabled', true)
-            ->ordered()
-            ->get();
+        $query = Shortcut::query()
+            ->where('enabled', true);
+
+        if (! $this->isLocalRequest()) {
+            $query->where('local_only', false);
+        }
+
+        return $query->ordered()->get();
     }
 
     public function getEnabledWidgetsProperty(): Collection
@@ -367,6 +514,32 @@ class BaseCenterApp extends Component
         return $query->get();
     }
 
+    public function shortcutIconColorDefaults(): array
+    {
+        $settings = AppSetting::current();
+        $iconColors = is_array($settings?->shortcut_icon_colors) ? $settings->shortcut_icon_colors : [];
+
+        return AppSetting::resolvedShortcutIconColors($iconColors);
+    }
+
+    private function isLocalRequest(): bool
+    {
+        $host = strtolower((string) request()->getHost());
+        if ($host === 'localhost' || $host === '127.0.0.1' || $host === '::1') {
+            return true;
+        }
+
+        if (Str::endsWith($host, ['.local', '.lan', '.home'])) {
+            return true;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+        }
+
+        return false;
+    }
+
     public function getFilteredWidgetsProperty(): Collection
     {
         $query = Widget::query()->ordered();
@@ -387,6 +560,8 @@ class BaseCenterApp extends Component
 
     public function render()
     {
+        $settings = AppSetting::current();
+
         return view('livewire.base-center-app', [
             'shortcutColors' => self::SHORTCUT_COLORS,
             'shortcutIcons' => self::SHORTCUT_ICONS,
@@ -394,6 +569,8 @@ class BaseCenterApp extends Component
             'enabledWidgets' => $this->enabledWidgets,
             'filteredShortcuts' => $this->filteredShortcuts,
             'filteredWidgets' => $this->filteredWidgets,
+            'isLocalRequest' => $this->isLocalRequest(),
+            'showWidgetFilters' => $settings?->show_widget_filters ?? true,
         ])->layout('components.layouts.app', [
             'title' => 'Base Center',
             'heading' => 'Control Panel',

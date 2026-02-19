@@ -73,6 +73,14 @@
         border-color: var(--line);
     }
 
+    .dropdown-popover {
+        background: rgba(6, 12, 24, 0.94);
+        border-color: rgba(148, 163, 184, 0.4);
+        box-shadow: 0 16px 34px rgba(2, 8, 23, 0.5);
+        -webkit-backdrop-filter: saturate(130%) blur(16px);
+        backdrop-filter: saturate(130%) blur(16px);
+    }
+
     .glass-header {
         @apply rounded-2xl border px-4 py-3 shadow-none backdrop-blur-sm;
         background: var(--glass);
@@ -207,6 +215,35 @@
         background: rgba(255, 255, 255, 0.02);
     }
 
+    .ui-switch {
+        @apply relative inline-flex h-6 w-11 items-center rounded-full border transition;
+        border-color: rgba(148, 163, 184, 0.34);
+        background: rgba(71, 85, 105, 0.68);
+    }
+
+    .ui-switch-on {
+        border-color: rgba(16, 185, 129, 0.5);
+        background: rgba(16, 185, 129, 0.62);
+    }
+
+    .ui-switch-off {
+        border-color: rgba(148, 163, 184, 0.34);
+        background: rgba(71, 85, 105, 0.68);
+    }
+
+    .ui-switch-thumb {
+        @apply absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform;
+        left: 2px;
+    }
+
+    .ui-switch-thumb-on {
+        transform: translateX(20px);
+    }
+
+    .ui-switch-thumb-off {
+        transform: translateX(0);
+    }
+
     .device-group {
         @apply rounded-2xl border p-4;
         border-color: var(--line);
@@ -237,6 +274,106 @@
         color: #d1fae5;
         background: rgba(16, 185, 129, 0.2);
         border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .editor-add-card {
+        @apply flex min-h-[120px] items-center justify-center rounded-2xl border border-dashed transition;
+        border-color: color-mix(in srgb, var(--line) 72%, #38bdf8 28%);
+        background: color-mix(in srgb, var(--glass) 94%, #0b1220 6%);
+    }
+
+    .editor-add-card:hover {
+        border-color: rgba(56, 189, 248, 0.6);
+        background: rgba(56, 189, 248, 0.08);
+    }
+
+    .editor-add-plus {
+        @apply text-5xl font-light leading-none;
+        color: color-mix(in srgb, var(--text) 86%, #38bdf8 14%);
+    }
+
+    .dnd-sort-item {
+        position: relative;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        transition: transform 140ms ease, box-shadow 140ms ease, background-color 140ms ease, outline-color 140ms ease;
+    }
+
+    .dnd-sort-item:active {
+        cursor: grabbing;
+    }
+
+    .dnd-dragging {
+        opacity: 0.88;
+        transform: scale(0.985);
+        border-style: dashed;
+        box-shadow: 0 14px 28px rgba(2, 8, 23, 0.42);
+    }
+
+    .dnd-drop-target {
+        outline: 2px solid rgba(56, 189, 248, 0.72);
+        outline-offset: 2px;
+        background: rgba(56, 189, 248, 0.12) !important;
+        transform: translateY(-1px) scale(1.01);
+    }
+
+    .dnd-insert-before::before,
+    .dnd-insert-after::after {
+        content: '';
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        height: 3px;
+        border-radius: 999px;
+        background: rgba(56, 189, 248, 0.95);
+        box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
+        pointer-events: none;
+    }
+
+    .dnd-insert-before::before {
+        top: -7px;
+    }
+
+    .dnd-insert-after::after {
+        bottom: -7px;
+    }
+
+    .dnd-ghost {
+        opacity: 1;
+        transform: scale(1.02);
+        border: 1px solid rgba(56, 189, 248, 0.62);
+        box-shadow: 0 16px 34px rgba(2, 8, 23, 0.52);
+        pointer-events: none;
+    }
+
+    .dnd-touch-ghost {
+        opacity: 0.96;
+        transform-origin: top left;
+    }
+
+    .dnd-handle {
+        @apply inline-flex h-7 w-7 items-center justify-center rounded-md border text-slate-300 transition;
+        border-color: rgba(148, 163, 184, 0.28);
+        background: rgba(255, 255, 255, 0.04);
+        cursor: grab;
+        touch-action: none;
+    }
+
+    .dnd-handle:active {
+        cursor: grabbing;
+        background: rgba(56, 189, 248, 0.16);
+        border-color: rgba(56, 189, 248, 0.48);
+    }
+
+    .dnd-sortable-chosen {
+        box-shadow: 0 14px 30px rgba(2, 8, 23, 0.45);
+    }
+
+    .dnd-sortable-ghost {
+        opacity: 0.34;
+        border-style: dashed;
     }
 
     .scene-card-widget {
@@ -394,6 +531,29 @@
         box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1);
     }
 
+    html:not(.dark) .dropdown-popover {
+        background: rgba(255, 255, 255, 0.985);
+        border-color: rgba(71, 85, 105, 0.34);
+        box-shadow: 0 14px 30px rgba(15, 23, 42, 0.24);
+    }
+
+    html:not(.dark) .dnd-drop-target {
+        outline-color: rgba(14, 165, 233, 0.62);
+        background: rgba(125, 211, 252, 0.2) !important;
+    }
+
+    html:not(.dark) .dnd-insert-before::before,
+    html:not(.dark) .dnd-insert-after::after {
+        background: rgba(2, 132, 199, 0.92);
+        box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+    }
+
+    html:not(.dark) .dnd-handle {
+        border-color: rgba(71, 85, 105, 0.24);
+        background: rgba(255, 255, 255, 0.8);
+        color: rgba(30, 41, 59, 0.82);
+    }
+
     html:not(.dark) .toolbar-sticky {
         background: rgba(255, 255, 255, 0.9);
         box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1);
@@ -420,6 +580,16 @@
     html:not(.dark) .cap-chip {
         background: rgba(255, 255, 255, 0.82);
         border-color: rgba(148, 163, 184, 0.42);
+    }
+
+    html:not(.dark) .ui-switch {
+        border-color: rgba(100, 116, 139, 0.36);
+        background: rgba(148, 163, 184, 0.55);
+    }
+
+    html:not(.dark) .ui-switch-on {
+        border-color: rgba(16, 185, 129, 0.52);
+        background: rgba(16, 185, 129, 0.56);
     }
 
     html:not(.dark) .domain-chip {

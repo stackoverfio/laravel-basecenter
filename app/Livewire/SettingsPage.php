@@ -2,20 +2,34 @@
 
 namespace App\Livewire;
 
+use App\Models\AppSetting;
 use App\Models\HomeAssistantConfig;
+use App\Models\Shortcut;
 use Livewire\Component;
 
 class SettingsPage extends Component
 {
+    private const SHORTCUT_COLORS = AppSetting::SHORTCUT_COLORS;
+
+    private const SHORTCUT_ICONS = AppSetting::SHORTCUT_ICONS;
+
     public array $configForm = [
         'base_url' => '',
         'access_token' => '',
         'enabled' => true,
     ];
 
+    public array $shortcutIconColorForm = [];
+
+    public array $uiForm = [
+        'show_widget_filters' => true,
+    ];
+
     public ?string $lastCheckedAt = null;
 
     public ?string $lastError = null;
+
+    public bool $hasSavedToken = false;
 
     public function mount(): void
     {
@@ -52,9 +66,73 @@ class SettingsPage extends Component
         session()->flash('status', 'Impostazioni Home Assistant salvate.');
     }
 
+    public function saveShortcutIconColors(): void
+    {
+        foreach (self::SHORTCUT_ICONS as $icon) {
+            $this->validate([
+                "shortcutIconColorForm.{$icon}" => ['nullable', 'string', 'max:30'],
+            ]);
+        }
+
+        $payload = AppSetting::resolvedShortcutIconColors($this->shortcutIconColorForm);
+
+        $settings = AppSetting::current() ?? new AppSetting();
+        $settings->shortcut_icon_colors = $payload;
+        $settings->save();
+        $this->syncExistingShortcutsColors($payload);
+
+        session()->flash('status', 'Colori predefiniti per icona salvati.');
+    }
+
+    public function setShortcutIconColor(string $icon, string $color): void
+    {
+        if (! in_array($icon, self::SHORTCUT_ICONS, true) || ! in_array($color, self::SHORTCUT_COLORS, true)) {
+            return;
+        }
+
+        $this->shortcutIconColorForm[$icon] = $color;
+        $this->saveShortcutIconColors();
+    }
+
+    public function saveUiOptions(): void
+    {
+        $validated = $this->validate([
+            'uiForm.show_widget_filters' => ['boolean'],
+        ]);
+
+        $settings = AppSetting::current() ?? new AppSetting();
+        $settings->show_widget_filters = (bool) ($validated['uiForm']['show_widget_filters'] ?? true);
+        $settings->save();
+
+        session()->flash('status', 'Preferenze UI salvate.');
+    }
+
+    public function toggleWidgetFilters(): void
+    {
+        $this->uiForm['show_widget_filters'] = ! (bool) ($this->uiForm['show_widget_filters'] ?? true);
+        $this->saveUiOptions();
+    }
+
+    public function toggleConfigEnabled(): void
+    {
+        $this->configForm['enabled'] = ! (bool) ($this->configForm['enabled'] ?? true);
+    }
+
+    private function syncExistingShortcutsColors(array $iconColorMap): void
+    {
+        foreach ($iconColorMap as $icon => $color) {
+            Shortcut::query()
+                ->where('icon', $icon)
+                ->update(['color' => $color]);
+        }
+    }
+
     public function render()
     {
-        return view('livewire.settings-page')->layout('components.layouts.app', [
+        return view('livewire.settings-page', [
+            'shortcutIcons' => self::SHORTCUT_ICONS,
+            'shortcutColors' => self::SHORTCUT_COLORS,
+        ])->layout('components.layouts.app', [
             'title' => 'Base Center - Impostazioni',
             'heading' => 'Impostazioni',
         ]);
@@ -62,6 +140,15 @@ class SettingsPage extends Component
 
     private function loadConfig(): void
     {
+        $settings = AppSetting::current();
+        $iconColors = is_array($settings?->shortcut_icon_colors) ? $settings->shortcut_icon_colors : [];
+        $resolvedIconColors = AppSetting::resolvedShortcutIconColors($iconColors);
+        $this->shortcutIconColorForm = [];
+        foreach (self::SHORTCUT_ICONS as $icon) {
+            $this->shortcutIconColorForm[$icon] = $resolvedIconColors[$icon] ?? 'slate';
+        }
+        $this->uiForm['show_widget_filters'] = $settings?->show_widget_filters ?? true;
+
         $config = HomeAssistantConfig::current();
 
         if (! $config) {
@@ -70,6 +157,7 @@ class SettingsPage extends Component
                 'access_token' => '',
                 'enabled' => true,
             ];
+            $this->hasSavedToken = false;
             $this->lastCheckedAt = null;
             $this->lastError = null;
 
@@ -79,6 +167,7 @@ class SettingsPage extends Component
         $this->configForm['base_url'] = (string) $config->base_url;
         $this->configForm['enabled'] = (bool) $config->enabled;
         $this->configForm['access_token'] = '';
+        $this->hasSavedToken = trim((string) ($config->access_token ?? '')) !== '';
         $this->lastCheckedAt = $config->last_checked_at?->format('H:i:s');
         $this->lastError = $config->last_error;
     }

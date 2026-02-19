@@ -14,10 +14,12 @@ class Shortcut extends Model
         'color',
         'order',
         'enabled',
+        'local_only',
     ];
 
     protected $casts = [
         'enabled' => 'boolean',
+        'local_only' => 'boolean',
         'order' => 'integer',
     ];
 

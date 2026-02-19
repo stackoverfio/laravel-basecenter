@@ -24,6 +24,7 @@ class EditorController extends Controller
         'wrench-screwdriver',
         'cloud',
         'bolt',
+        'media',
         'link',
     ];
 

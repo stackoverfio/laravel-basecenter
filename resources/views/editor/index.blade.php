@@ -16,7 +16,7 @@
 
     <div class="section-stack"
          x-data="{
-            section: 'shortcuts',
+            section: @js(request('section', 'shortcuts')),
             shortcutQuery: '',
             widgetQuery: '',
             contains(text, query) {

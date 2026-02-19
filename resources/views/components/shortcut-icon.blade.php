@@ -34,6 +34,12 @@
     @case('bolt')
         <svg {{ $attributes->merge(['class' => $class]) }} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 2.25 4.5 13.5h6l-1.5 8.25 9-11.25h-6l1.5-8.25Z"/></svg>
         @break
+    @case('media')
+        <svg {{ $attributes->merge(['class' => $class]) }} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="3.75" y="5.25" width="16.5" height="13.5" rx="2.25" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="m10 9 5 3-5 3V9Z" />
+        </svg>
+        @break
     @default
         <svg {{ $attributes->merge(['class' => $class]) }} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 0-6.364 0l-1.5 1.5a4.5 4.5 0 0 0 6.364 6.364l1.06-1.06M10.81 15.313a4.5 4.5 0 0 0 6.364 0l1.5-1.5a4.5 4.5 0 1 0-6.364-6.364l-1.06 1.06"/></svg>
 @endswitch

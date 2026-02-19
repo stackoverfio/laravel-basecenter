@@ -10,20 +10,10 @@
         'orange' => ['icon' => 'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300', 'card' => 'border-orange-300 dark:border-orange-700/50'],
         'rose' => ['icon' => 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300', 'card' => 'border-rose-300 dark:border-rose-700/50'],
         'violet' => ['icon' => 'bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300', 'card' => 'border-violet-300 dark:border-violet-700/50'],
+        'cyan' => ['icon' => 'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300', 'card' => 'border-cyan-300 dark:border-cyan-700/50'],
+        'fuchsia' => ['icon' => 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/20 dark:text-fuchsia-300', 'card' => 'border-fuchsia-300 dark:border-fuchsia-700/50'],
     ];
 
-    $colorSwatches = [
-        'slate' => 'bg-slate-500',
-        'sky' => 'bg-sky-500',
-        'blue' => 'bg-blue-500',
-        'teal' => 'bg-teal-500',
-        'emerald' => 'bg-emerald-500',
-        'lime' => 'bg-lime-500',
-        'amber' => 'bg-amber-500',
-        'orange' => 'bg-orange-500',
-        'rose' => 'bg-rose-500',
-        'violet' => 'bg-violet-500',
-    ];
 @endphp
 
 <div class="section-stack" x-data="{ openModal: @entangle('showModal').live }">
@@ -37,7 +27,9 @@
 
             <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                 @forelse ($enabledShortcuts as $shortcut)
-                    @php($style = $colorStyles[$shortcut->color ?? 'slate'] ?? $colorStyles['slate'])
+                    @php
+                        $style = $colorStyles[$shortcut->color ?? 'slate'] ?? $colorStyles['slate'];
+                    @endphp
                     <a href="{{ $shortcut->url }}" target="_blank" rel="noopener noreferrer" class="glass-panel group transition hover:-translate-y-0.5 hover:bg-white/[0.06] {{ $style['card'] }}">
                         <div class="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-lg {{ $style['icon'] }}">
                             <x-shortcut-icon :name="$shortcut->icon" class="h-5 w-5" />
@@ -51,23 +43,38 @@
             </div>
         </section>
 
-        <section x-data="{ activeTab: 'all', matches(type) { return this.activeTab === 'all' || (this.activeTab === 'ha_entity' ? ['ha_entity', 'ha_env_combo', 'ha_pihole_combo', 'ha_speedtest_combo'].includes(type) : this.activeTab === type); } }">
+        <section x-data="{ activeTab: @js('all'), matches(type) { return this.activeTab === 'all' || (this.activeTab === 'ha_entity' ? ['ha_entity', 'ha_env_combo', 'ha_pihole_combo', 'ha_speedtest_combo'].includes(type) : this.activeTab === type); } }">
+            @php
+                $haWidgetCount = $enabledWidgets->whereIn('type', ['ha_entity', 'ha_env_combo', 'ha_pihole_combo', 'ha_speedtest_combo'])->count();
+                $jsonWidgetCount = $enabledWidgets->where('type', 'json')->count();
+                $showAllTab = ! (($enabledWidgets->count() === $haWidgetCount && $jsonWidgetCount === 0) || ($enabledWidgets->count() === $jsonWidgetCount && $haWidgetCount === 0));
+                $visibleFilterTabs = ($showAllTab ? 1 : 0) + ($haWidgetCount > 0 ? 1 : 0) + ($jsonWidgetCount > 0 ? 1 : 0);
+                $showWidgetFiltersBar = $showWidgetFilters && $visibleFilterTabs > 1;
+            @endphp
             <div class="mb-3 flex items-center justify-between">
                 <h2 class="text-base font-semibold text-main">Status Widgets</h2>
                 <p class="muted-text text-xs">Aggiornamento automatico</p>
             </div>
 
-            <div class="mb-4 flex flex-wrap gap-2">
-                <button type="button" class="tab-btn" :class="activeTab === 'all' ? 'tab-btn-active' : ''" @click="activeTab = 'all'">
-                    Tutti ({{ $enabledWidgets->count() }})
-                </button>
-                <button type="button" class="tab-btn" :class="activeTab === 'ha_entity' ? 'tab-btn-active' : ''" @click="activeTab = 'ha_entity'">
-                    Home Assistant ({{ $enabledWidgets->whereIn('type', ['ha_entity', 'ha_env_combo', 'ha_pihole_combo', 'ha_speedtest_combo'])->count() }})
-                </button>
-                <button type="button" class="tab-btn" :class="activeTab === 'json' ? 'tab-btn-active' : ''" @click="activeTab = 'json'">
-                    JSON API ({{ $enabledWidgets->where('type', 'json')->count() }})
-                </button>
-            </div>
+            @if ($showWidgetFiltersBar)
+                <div class="mb-4 flex flex-wrap gap-2">
+                    @if ($showAllTab)
+                        <button type="button" class="tab-btn" :class="activeTab === 'all' ? 'tab-btn-active' : ''" @click="activeTab = 'all'">
+                            Tutti ({{ $enabledWidgets->count() }})
+                        </button>
+                    @endif
+                    @if ($haWidgetCount > 0)
+                        <button type="button" class="tab-btn" :class="activeTab === 'ha_entity' ? 'tab-btn-active' : ''" @click="activeTab = 'ha_entity'">
+                            Home Assistant ({{ $haWidgetCount }})
+                        </button>
+                    @endif
+                    @if ($jsonWidgetCount > 0)
+                        <button type="button" class="tab-btn" :class="activeTab === 'json' ? 'tab-btn-active' : ''" @click="activeTab = 'json'">
+                            JSON API ({{ $jsonWidgetCount }})
+                        </button>
+                    @endif
+                </div>
+            @endif
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 sm:gap-4">
                 @forelse ($enabledWidgets as $widget)
@@ -80,6 +87,7 @@
                             <div>
                                 <button type="button"
                                         class="scene-card-button"
+                                        :class="isEditorMode ? 'dnd-drag-surface' : ''"
                                         :disabled="controlBusy || !canControl"
                                         @click="sendAction(quickAction)">
                                     <span class="scene-card-title" x-text="displayTitle"></span>
@@ -185,88 +193,176 @@
     @endif
 
     @if ($mode === 'editor')
-        <section class="glass-panel sm:p-5">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" class="tab-btn" @class(['tab-btn-active' => $editorTab === 'shortcuts']) wire:click="$set('editorTab', 'shortcuts')">
-                        Shortcuts ({{ $filteredShortcuts->count() }})
-                    </button>
-                    <button type="button" class="tab-btn" @class(['tab-btn-active' => $editorTab === 'widgets']) wire:click="$set('editorTab', 'widgets')">
-                        Widgets ({{ $filteredWidgets->count() }})
-                    </button>
-                    <button type="button" class="tab-btn" @class(['tab-btn-active' => $editorTab === 'home_assistant']) wire:click="$set('editorTab', 'home_assistant')">
-                        Home Assistant
-                    </button>
+        <section>
+            <div class="mb-3 flex items-center justify-between">
+                <h2 class="text-base font-semibold text-main">Shortcuts</h2>
+                <div class="flex items-center gap-2">
+                    <a href="{{ route('integrations.home-assistant.index') }}" class="tab-btn">Home Assistant</a>
+                    <a href="{{ route('settings.index') }}" class="tab-btn">Impostazioni</a>
                 </div>
-                @if ($editorTab === 'shortcuts' || $editorTab === 'widgets')
-                    <button type="button" class="btn-primary" wire:click="{{ $editorTab === 'shortcuts' ? 'openCreateShortcut' : 'openCreateWidget' }}">
-                        {{ $editorTab === 'shortcuts' ? 'Nuovo Shortcut' : 'Nuovo Widget' }}
-                    </button>
-                @endif
             </div>
 
-            @if ($editorTab === 'shortcuts')
-                <div class="mb-3">
-                    <input type="text" class="input" wire:model.live.debounce.250ms="shortcutSearch" placeholder="Filtra shortcuts..." />
+            <div class="dnd-grid grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-dnd-list="shortcuts">
+                @foreach ($enabledShortcuts as $shortcut)
+                    @php
+                        $style = $colorStyles[$shortcut->color ?? 'slate'] ?? $colorStyles['slate'];
+                    @endphp
+                    <article class="glass-panel group dnd-sort-item cursor-pointer transition hover:-translate-y-0.5 hover:bg-white/[0.06] {{ $style['card'] }}"
+                             wire:key="shortcut-editor-{{ $shortcut->id }}"
+                             data-id="{{ $shortcut->id }}"
+                             data-kind="shortcut">
+                        <div class="mb-2 flex items-start justify-between gap-2">
+                            <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg {{ $style['icon'] }}">
+                                <x-shortcut-icon :name="$shortcut->icon" class="h-5 w-5" />
+                            </span>
+                            <div class="flex items-center gap-1">
+                                <button type="button"
+                                        class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/[0.04] text-slate-200 transition hover:bg-white/[0.12]"
+                                        wire:click.stop="openEditShortcut({{ $shortcut->id }})"
+                                        title="Modifica shortcut"
+                                        aria-label="Modifica shortcut">
+                                    <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                        <path d="M13.586 3.586a2 2 0 0 1 2.828 2.828l-8.5 8.5A2 2 0 0 1 6.5 15.5H4.75a.75.75 0 0 1-.75-.75V13a2 2 0 0 1 .586-1.414l9-8ZM5.5 13.75v.25h.25l7.98-7.98-.25-.25-7.98 7.98Z" />
+                                    </svg>
+                                </button>
+                                <button type="button"
+                                        class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-400/30 bg-rose-500/10 text-rose-200 transition hover:bg-rose-500/20"
+                                        wire:click.stop="deleteShortcut({{ $shortcut->id }})"
+                                        wire:confirm="Eliminare questo shortcut?"
+                                        title="Rimuovi shortcut"
+                                        aria-label="Rimuovi shortcut">
+                                    <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                        <path fill-rule="evenodd" d="M8.75 2.5a.75.75 0 0 0-.75.75V4H5.75a.75.75 0 0 0 0 1.5h.493l.724 10.15A2 2 0 0 0 8.962 17.5h2.076a2 2 0 0 0 1.995-1.85l.724-10.15h.493a.75.75 0 0 0 0-1.5H12V3.25a.75.75 0 0 0-.75-.75h-2.5Zm1.25 3a.75.75 0 0 1 .75.75v7a.75.75 0 0 1-1.5 0v-7A.75.75 0 0 1 10 5.5Z" clip-rule="evenodd" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                        <p class="truncate text-sm font-medium text-main">{{ $shortcut->title }}</p>
+                        <p class="muted-text mt-1 truncate text-xs">{{ parse_url($shortcut->url, PHP_URL_HOST) }}</p>
+                    </article>
+                @endforeach
+
+                <button type="button" class="editor-add-card" wire:click="openCreateShortcut" title="Aggiungi shortcut">
+                    <span class="editor-add-plus">+</span>
+                </button>
+            </div>
+        </section>
+
+        <section x-data="{ activeTab: @js('all'), matches(type) { return this.activeTab === 'all' || (this.activeTab === 'ha_entity' ? ['ha_entity', 'ha_env_combo', 'ha_pihole_combo', 'ha_speedtest_combo'].includes(type) : this.activeTab === type); } }">
+            @php
+                $haWidgetCount = $enabledWidgets->whereIn('type', ['ha_entity', 'ha_env_combo', 'ha_pihole_combo', 'ha_speedtest_combo'])->count();
+                $jsonWidgetCount = $enabledWidgets->where('type', 'json')->count();
+                $showAllTab = ! (($enabledWidgets->count() === $haWidgetCount && $jsonWidgetCount === 0) || ($enabledWidgets->count() === $jsonWidgetCount && $haWidgetCount === 0));
+                $visibleFilterTabs = ($showAllTab ? 1 : 0) + ($haWidgetCount > 0 ? 1 : 0) + ($jsonWidgetCount > 0 ? 1 : 0);
+                $showWidgetFiltersBar = $showWidgetFilters && $visibleFilterTabs > 1;
+            @endphp
+            <div class="mb-3 flex items-center justify-between">
+                <h2 class="text-base font-semibold text-main">Status Widgets</h2>
+                <p class="muted-text text-xs">Aggiornamento automatico</p>
+            </div>
+
+            @if ($showWidgetFiltersBar)
+                <div class="mb-4 flex flex-wrap gap-2">
+                    @if ($showAllTab)
+                        <button type="button" class="tab-btn" :class="activeTab === 'all' ? 'tab-btn-active' : ''" @click="activeTab = 'all'">
+                            Tutti ({{ $enabledWidgets->count() }})
+                        </button>
+                    @endif
+                    @if ($haWidgetCount > 0)
+                        <button type="button" class="tab-btn" :class="activeTab === 'ha_entity' ? 'tab-btn-active' : ''" @click="activeTab = 'ha_entity'">
+                            Home Assistant ({{ $haWidgetCount }})
+                        </button>
+                    @endif
+                    @if ($jsonWidgetCount > 0)
+                        <button type="button" class="tab-btn" :class="activeTab === 'json' ? 'tab-btn-active' : ''" @click="activeTab = 'json'">
+                            JSON API ({{ $jsonWidgetCount }})
+                        </button>
+                    @endif
                 </div>
-                <div class="space-y-3">
-                    @forelse ($filteredShortcuts as $shortcut)
-                        @php($style = $colorStyles[$shortcut->color ?? 'slate'] ?? $colorStyles['slate'])
-                        <article class="glass-panel {{ $style['card'] }}">
-                            <div class="flex flex-wrap items-start justify-between gap-3">
-                                <div class="flex min-w-0 items-start gap-3">
-                                    <span class="inline-flex h-10 w-10 items-center justify-center rounded-lg {{ $style['icon'] }}">
-                                        <x-shortcut-icon :name="$shortcut->icon" class="h-5 w-5" />
-                                    </span>
-                                    <div class="min-w-0">
-                                        <p class="text-sm font-semibold text-main">{{ $shortcut->title }}</p>
-                                        <p class="muted-text truncate text-xs">{{ $shortcut->url }}</p>
-                                        <p class="muted-text text-xs">Ordine {{ $shortcut->order }} · {{ $shortcut->enabled ? 'Attivo' : 'Disattivato' }}</p>
+            @endif
+
+            <div class="dnd-grid grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 sm:gap-4" data-dnd-list="widgets">
+                @foreach ($enabledWidgets as $widget)
+                    <article x-data="widgetCard({ id: {{ $widget->id }}, title: @js($widget->title), type: @js($widget->type), refreshSeconds: {{ $widget->refresh_seconds }}, editorMode: true })"
+                            x-init="init()"
+                            x-show="matches(type)"
+                            class="glass-panel dnd-sort-item"
+                            wire:key="widget-editor-{{ $widget->id }}"
+                            data-id="{{ $widget->id }}"
+                            data-kind="widget"
+                            :class="[cardClass, isSceneCard ? 'scene-card-widget' : '']"
+                            >
+                        <template x-if="isSceneCard">
+                            <div>
+                                <button type="button"
+                                        class="scene-card-button"
+                                        :class="isEditorMode ? 'dnd-drag-surface' : ''"
+                                        :disabled="controlBusy || !canControl"
+                                        @click="sendAction(quickAction)">
+                                    <span class="scene-card-title" x-text="displayTitle"></span>
+                                </button>
+                            </div>
+                        </template>
+
+                        <template x-if="!isSceneCard">
+                            <div>
+                                <div class="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                                    <div class="flex min-w-0 items-center gap-2">
+                                        <img x-show="isPiHole" :src="piHoleLogoUrl" alt="Pi-hole" class="pihole-chip-logo" />
+                                        <span x-show="!isPiHole" class="domain-chip" :class="domainChipClass" x-text="domainChipText"></span>
+                                        <h3 class="text-sm font-semibold text-main" x-text="displayTitle"></h3>
+                                    </div>
+                                    <div class="flex items-center gap-1">
+                                        <span class="status-bubble"
+                                              :class="state === 'ok' ? 'status-bubble-online' : (state === 'pending' ? 'status-bubble-pending' : 'status-bubble-offline')"
+                                              :title="`${stateLabel} - ${metaText}`"
+                                              :aria-label="`${stateLabel} - ${metaText}`"></span>
+                                        <button type="button"
+                                                class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-400/30 bg-rose-500/10 text-rose-200 transition hover:bg-rose-500/20"
+                                                wire:click.stop="deleteWidget({{ $widget->id }})"
+                                                wire:confirm="Eliminare questo widget?"
+                                                title="Rimuovi widget"
+                                                aria-label="Rimuovi widget">
+                                            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                                <path fill-rule="evenodd" d="M8.75 2.5a.75.75 0 0 0-.75.75V4H5.75a.75.75 0 0 0 0 1.5h.493l.724 10.15A2 2 0 0 0 8.962 17.5h2.076a2 2 0 0 0 1.995-1.85l.724-10.15h.493a.75.75 0 0 0 0-1.5H12V3.25a.75.75 0 0 0-.75-.75h-2.5Zm1.25 3a.75.75 0 0 1 .75.75v7a.75.75 0 0 1-1.5 0v-7A.75.75 0 0 1 10 5.5Z" clip-rule="evenodd" />
+                                            </svg>
+                                        </button>
                                     </div>
                                 </div>
-                                <div class="flex flex-wrap gap-2">
-                                    <button type="button" class="btn-secondary" wire:click="openEditShortcut({{ $shortcut->id }})">Modifica</button>
-                                    <button type="button" class="btn-secondary" wire:click="toggleShortcut({{ $shortcut->id }})">{{ $shortcut->enabled ? 'Disabilita' : 'Abilita' }}</button>
-                                    <button type="button" class="btn-danger" wire:click="deleteShortcut({{ $shortcut->id }})" wire:confirm="Eliminare shortcut?">Elimina</button>
+                                <p class="param-value mb-2" x-show="state !== 'pending' && !showPiHoleCombo && !showSpeedtestCombo" :class="valueClass" x-text="valueText">Caricamento dati...</p>
+                                <p class="muted-text mb-1 text-xs" x-show="state !== 'pending' && !showPiHoleCombo && !showSpeedtestCombo && subText" x-text="subText"></p>
+
+                                <div class="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2" x-show="showPiHoleCombo">
+                                    <template x-for="stat in piHoleStats" :key="stat.key">
+                                        <div class="rounded-lg border border-white/15 bg-white/[0.03] px-2 py-1.5">
+                                            <p class="muted-text text-[10px] uppercase tracking-wide" x-text="stat.label"></p>
+                                            <p class="text-xs font-semibold text-main" x-text="stat.value"></p>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                <div class="mb-2 speedtest-strip" x-show="showSpeedtestCombo">
+                                    <template x-for="stat in speedtestStats" :key="stat.key">
+                                        <div class="speedtest-stat">
+                                            <p class="speedtest-stat-label">
+                                                <span x-show="stat.icon === 'down'">↓</span>
+                                                <span x-show="stat.icon === 'up'">↑</span>
+                                                <span x-show="stat.icon === 'ping'">◉</span>
+                                                <span x-text="stat.label"></span>
+                                            </p>
+                                            <p class="speedtest-stat-value" x-text="stat.value"></p>
+                                        </div>
+                                    </template>
                                 </div>
                             </div>
-                        </article>
-                    @empty
-                        <p class="muted-text rounded-xl border border-dashed border-white/20 px-4 py-6 text-sm">Nessuno shortcut trovato.</p>
-                    @endforelse
-                </div>
-            @endif
+                        </template>
+                    </article>
+                @endforeach
 
-            @if ($editorTab === 'widgets')
-                <div class="mb-3">
-                    <input type="text" class="input" wire:model.live.debounce.250ms="widgetSearch" placeholder="Filtra widgets..." />
-                </div>
-                <div class="space-y-3">
-                    @forelse ($filteredWidgets as $widget)
-                        <article class="glass-panel">
-                            <div class="flex flex-wrap items-start justify-between gap-3">
-                                <div class="min-w-0">
-                                    <p class="text-sm font-semibold text-main">{{ $widget->title }}</p>
-                                    <p class="muted-text text-xs">{{ $widget->key }} · {{ $widget->type }}</p>
-                                    <p class="muted-text truncate text-xs">{{ $widget->endpoint_url ?: 'N/A' }}</p>
-                                    <p class="muted-text text-xs">Refresh {{ $widget->refresh_seconds }}s · Ordine {{ $widget->order }} · {{ $widget->enabled ? 'Attivo' : 'Disattivato' }}</p>
-                                </div>
-                                <div class="flex flex-wrap gap-2">
-                                    <button type="button" class="btn-secondary" wire:click="openEditWidget({{ $widget->id }})">Modifica</button>
-                                    <button type="button" class="btn-secondary" wire:click="toggleWidget({{ $widget->id }})">{{ $widget->enabled ? 'Disabilita' : 'Abilita' }}</button>
-                                    <button type="button" class="btn-danger" wire:click="deleteWidget({{ $widget->id }})" wire:confirm="Eliminare widget?">Elimina</button>
-                                </div>
-                            </div>
-                        </article>
-                    @empty
-                        <p class="muted-text rounded-xl border border-dashed border-white/20 px-4 py-6 text-sm">Nessun widget trovato.</p>
-                    @endforelse
-                </div>
-            @endif
-
-            @if ($editorTab === 'home_assistant')
-                <livewire:home-assistant-editor :embedded="true" />
-            @endif
+                <button type="button" class="editor-add-card min-h-[220px]" wire:click="openWidgetPicker" title="Aggiungi widget">
+                    <span class="editor-add-plus">+</span>
+                </button>
+            </div>
         </section>
     @endif
 
@@ -277,10 +373,27 @@
         <div class="glass-panel w-full max-w-3xl" @click.outside="$wire.closeModal()">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <h3 class="text-base font-semibold text-main">
-                    {{ $editing ? 'Modifica' : 'Nuovo' }} {{ $modalType === 'shortcut' ? 'Shortcut' : 'Widget' }}
+                    @if ($modalType === 'widget-picker')
+                        Nuovo Widget
+                    @else
+                        {{ $editing ? 'Modifica' : 'Nuovo' }} {{ $modalType === 'shortcut' ? 'Shortcut' : 'Widget' }}
+                    @endif
                 </h3>
                 <button type="button" class="btn-secondary" wire:click="closeModal">Chiudi</button>
             </div>
+
+            @if ($modalType === 'widget-picker')
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <button type="button" class="glass-panel text-left transition hover:bg-white/[0.08]" wire:click="openCreateWidget('json')">
+                        <p class="text-sm font-semibold text-main">Nuovo Widget JSON</p>
+                        <p class="muted-text mt-1 text-xs">Crea un widget con endpoint API JSON.</p>
+                    </button>
+                    <a href="{{ route('integrations.home-assistant.index') }}" class="glass-panel text-left transition hover:bg-white/[0.08]">
+                        <p class="text-sm font-semibold text-main">Apri Home Assistant Editor</p>
+                        <p class="muted-text mt-1 text-xs">Consulta entità/dispositivi e aggiungi widget HA.</p>
+                    </a>
+                </div>
+            @endif
 
             @if ($modalType === 'shortcut')
                 <form wire:submit="saveShortcut" class="space-y-3">
@@ -315,24 +428,7 @@
                         @error('shortcutForm.icon') <p class="mt-1 text-xs text-rose-300">{{ $message }}</p> @enderror
                     </div>
 
-                    <div>
-                        <p class="muted-text mb-2 text-xs font-medium">Colore</p>
-                        <div class="grid grid-cols-5 gap-2 sm:grid-cols-10">
-                            @foreach ($shortcutColors as $colorName)
-                                <button type="button"
-                                        wire:click="$set('shortcutForm.color', '{{ $colorName }}')"
-                                        title="{{ $colorName }}"
-                                        @class([
-                                            'inline-flex h-9 w-9 items-center justify-center rounded-lg border',
-                                            'border-sky-500' => ($shortcutForm['color'] ?? 'slate') === $colorName,
-                                            'border-slate-300 dark:border-slate-700' => ($shortcutForm['color'] ?? 'slate') !== $colorName,
-                                        ])>
-                                    <span class="h-5 w-5 rounded-full {{ $colorSwatches[$colorName] }}"></span>
-                                </button>
-                            @endforeach
-                        </div>
-                        @error('shortcutForm.color') <p class="mt-1 text-xs text-rose-300">{{ $message }}</p> @enderror
-                    </div>
+                    <p class="muted-text text-xs">Il colore della card viene assegnato automaticamente in base all'icona.</p>
 
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label>
@@ -340,10 +436,16 @@
                             <input type="number" class="input" wire:model="shortcutForm.order" min="0" />
                             @error('shortcutForm.order') <p class="mt-1 text-xs text-rose-300">{{ $message }}</p> @enderror
                         </label>
-                        <label class="check-field mt-6">
-                            <input type="checkbox" wire:model="shortcutForm.enabled" class="h-4 w-4 rounded border-slate-400 bg-slate-100 dark:border-slate-600 dark:bg-slate-800" />
-                            Enabled
-                        </label>
+                        <div class="mt-6 space-y-2">
+                            <label class="check-field">
+                                <input type="checkbox" wire:model="shortcutForm.enabled" class="h-4 w-4 rounded border-slate-400 bg-slate-100 dark:border-slate-600 dark:bg-slate-800" />
+                                Enabled
+                            </label>
+                            <label class="check-field">
+                                <input type="checkbox" wire:model="shortcutForm.local_only" class="h-4 w-4 rounded border-slate-400 bg-slate-100 dark:border-slate-600 dark:bg-slate-800" />
+                                Solo rete locale
+                            </label>
+                        </div>
                     </div>
 
                     <div class="flex justify-end">

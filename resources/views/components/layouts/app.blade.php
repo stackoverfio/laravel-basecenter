@@ -144,6 +144,24 @@
         @endif
 
         {{ $slot }}
+
+        <div class="h-10 sm:h-12"></div>
+        <div class="flex flex-col items-center">
+            <footer class="glass-panel w-full max-w-3xl py-4 text-xs leading-relaxed text-center">
+                <div class="mx-auto max-w-2xl text-center">
+                    <p class="muted-text text-center" style="text-align: center;">
+                        Il progetto è completamente Open Source, realizzato da StackOverFio in modalità #vibecoding.
+                        <br>
+                        Se ti è utile, contribuisci con idee, issue o PR: ogni miglioramento rende Base Center più smart per tutti!
+                    </p>
+                </div>
+            </footer>
+            <p class="mt-2 text-center text-xs">
+                <a href="https://github.com/stackoverfio" target="_blank" rel="noopener noreferrer" class="text-main underline">
+                    github.com/stackoverfio
+                </a>
+            </p>
+        </div>
     </div>
     @livewireScriptConfig
 </body>
