@@ -7,25 +7,35 @@ Obiettivo: avere un pannello unico per shortcut e widget di stato (JSON e Home A
 ## Stack
 
 - Laravel 12
-- Blade
+- Blade + Livewire (v2)
 - Tailwind CSS
 - Alpine.js
 - SQLite
 
 ## Funzionalita principali
 
-- Dashboard con:
+- Dashboard one-page con:
   - `Shortcuts` (card link personalizzabili)
   - `Status Widgets` (polling automatico)
-- Editor con CRUD completo per:
+- Modalita `Editor` nella stessa pagina (`/?mode=editor`) con CRUD:
   - Shortcuts
   - Widgets
-- Integrazione Home Assistant:
-  - connessione via API + WebSocket registry
-  - rilevazione entita
+- Integrazione Home Assistant dentro l'Editor:
+  - discovery entita da API + WebSocket registry
+  - filtri per tipo/dispositivo
   - aggiunta/rimozione rapida widget da entita
+- Pagina `Impostazioni` dedicata alla configurazione API Home Assistant
 - Tema `Dark/Light` con switch nel menu
 - Middleware `internal-only` (stub V1 per restrizioni future)
+
+## Novita v2
+
+- Migrazione UI principale a Livewire
+- Architettura one-page app style (dashboard + editor)
+- Menu top a icone (edit, settings, close, theme)
+- Editor Home Assistant embedded nella modalita editor
+- Configurazione API spostata in `Settings` dedicato
+- Stabilizzazione integrazione Livewire lato frontend (bundle ESM)
 
 ## Requisiti
 
@@ -90,9 +100,10 @@ php artisan serve
 
 ## Rotte principali
 
-- `GET /` Dashboard
-- `GET /editor` Editor/Config
-- `GET /integrations/home-assistant` Integrazione Home Assistant
+- `GET /` Dashboard (con `?mode=editor` per modalita editor)
+- `GET /editor` redirect compatibilita -> `/?mode=editor`
+- `GET /integrations/home-assistant` Entita Home Assistant
+- `GET /settings` Impostazioni API Home Assistant
 
 API:
 

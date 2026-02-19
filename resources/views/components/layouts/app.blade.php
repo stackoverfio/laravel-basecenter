@@ -12,39 +12,79 @@
         })();
     </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @livewireStyles
 </head>
 <body x-data="{ dark: document.documentElement.classList.contains('dark') }" class="min-h-full antialiased">
+    @php
+        $isDashboardRoute = request()->routeIs('dashboard');
+        $isEditorMode = $isDashboardRoute && request()->query('mode') === 'editor';
+        $isHomeAssistantPage = request()->routeIs('integrations.home-assistant.*');
+        $isSettingsPage = request()->routeIs('settings.*');
+    @endphp
     <div class="mx-auto w-full max-w-7xl px-4 pb-12 pt-6 sm:px-6 lg:px-8">
         <header class="glass-header mb-6 flex items-center justify-between">
             <div class="flex items-center gap-3">
-                <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10">
+                <a href="{{ route('dashboard') }}" class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10" title="Torna alla dashboard" aria-label="Torna alla dashboard">
                     <svg viewBox="0 0 24 24" class="h-5 w-5 text-main" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 12v3m9-9h-3M6 12H3m14.364 6.364-2.121-2.121M8.757 8.757 6.636 6.636m10.728 0-2.121 2.121M8.757 15.243l-2.121 2.121" />
                         <circle cx="12" cy="12" r="3.5" />
                     </svg>
-                </span>
+                </a>
                 <div>
                 <p class="muted-text text-xs uppercase tracking-[0.24em]">Base Center</p>
                 <h1 class="text-main text-lg font-semibold sm:text-xl">{{ $heading ?? 'Dashboard' }}</h1>
                 </div>
             </div>
             <nav class="flex items-center gap-2 text-sm">
-                <a href="{{ route('dashboard') }}" class="rounded-lg px-3 py-2 {{ request()->routeIs('dashboard') ? 'bg-white/12 text-main' : 'muted-text hover:bg-white/5' }}">Home</a>
-                <a href="{{ route('editor.index') }}" class="rounded-lg px-3 py-2 {{ request()->routeIs('editor.*') ? 'bg-white/12 text-main' : 'muted-text hover:bg-white/5' }}">Editor</a>
-                <a href="{{ route('integrations.home-assistant.index') }}" class="rounded-lg px-3 py-2 {{ request()->routeIs('integrations.home-assistant.*') ? 'bg-white/12 text-main' : 'muted-text hover:bg-white/5' }}">Home Assistant</a>
+                @if ($isEditorMode || $isHomeAssistantPage || $isSettingsPage)
+                    <a href="{{ route('dashboard') }}"
+                       class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-main hover:bg-white/5"
+                       title="Chiudi e torna alla dashboard"
+                       aria-label="Chiudi e torna alla dashboard">
+                        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6 6 18" />
+                        </svg>
+                    </a>
+                @endif
+
+                @if (! $isEditorMode && ! $isSettingsPage)
+                    <a href="{{ route('dashboard', ['mode' => 'editor']) }}"
+                       class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-main hover:bg-white/5"
+                       title="Apri editor"
+                       aria-label="Apri editor">
+                        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h4l10-10a2.121 2.121 0 0 0-3-3L5 17v3Z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6.5 17.5 10.5" />
+                        </svg>
+                    </a>
+                @endif
+
+                @if (! $isSettingsPage)
+                    <a href="{{ route('settings.index') }}"
+                       class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-main hover:bg-white/5"
+                       title="Impostazioni"
+                       aria-label="Impostazioni">
+                        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+                        </svg>
+                    </a>
+                @endif
+
                 <button type="button"
                         class="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-main hover:bg-white/5"
+                        title="Cambia tema"
                         aria-label="Cambia tema"
                         @click="
                             dark = !dark;
                             document.documentElement.classList.toggle('dark', dark);
                             localStorage.setItem('theme', dark ? 'dark' : 'light');
                         ">
-                    <svg x-show="dark" viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <svg x-cloak x-show="dark" viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.5m0 13V21m9-9h-2.5M5.5 12H3m14.864 6.364-1.768-1.768M7.904 7.904 6.136 6.136m11.728 0-1.768 1.768M7.904 16.096l-1.768 1.768" />
                         <circle cx="12" cy="12" r="3.5" />
                     </svg>
-                    <svg x-show="!dark" viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <svg x-cloak x-show="!dark" viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 1 0 9.8 9.8Z" />
                     </svg>
                 </button>
@@ -75,5 +115,6 @@
 
         {{ $slot }}
     </div>
+    @livewireScriptConfig
 </body>
 </html>
