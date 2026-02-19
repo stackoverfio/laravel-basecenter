@@ -1,0 +1,270 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700;800&family=Roboto+Condensed:wght@400;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    [x-cloak] {
+        display: none !important;
+    }
+
+    :root {
+        --bg0: #070b10;
+        --bg1: #0b1220;
+        --glass: rgba(255, 255, 255, 0.04);
+        --line: rgba(255, 255, 255, 0.1);
+        --text: #e9eef7;
+        --muted: #a7b1c2;
+        --r: 14px;
+    }
+
+    html:not(.dark) {
+        --bg0: #cddcf2;
+        --bg1: #eef4fc;
+        --glass: rgba(255, 255, 255, 0.9);
+        --line: rgba(15, 23, 42, 0.16);
+        --text: #162033;
+        --muted: #5f6f87;
+    }
+
+    body {
+        font-family: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+        color: var(--text);
+        background:
+            radial-gradient(1200px 800px at 20% -10%, #243b7a 0%, transparent 55%),
+            radial-gradient(900px 700px at 110% 10%, #0f6b5b 0%, transparent 50%),
+            linear-gradient(180deg, var(--bg1), var(--bg0));
+        background-repeat: no-repeat;
+        background-attachment: fixed;
+    }
+
+    html:not(.dark) body {
+        background:
+            radial-gradient(1100px 720px at 16% -10%, rgba(56, 189, 248, 0.2) 0%, transparent 56%),
+            radial-gradient(900px 700px at 110% 6%, rgba(16, 185, 129, 0.14) 0%, transparent 52%),
+            linear-gradient(180deg, var(--bg1), var(--bg0));
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+        outline: 2px solid rgba(56, 189, 248, 0.85);
+        outline-offset: 2px;
+    }
+}
+
+@layer components {
+    .glass-panel {
+        @apply rounded-2xl border p-4 shadow-none backdrop-blur-sm;
+        background: var(--glass);
+        border-color: var(--line);
+    }
+
+    .section-stack {
+        @apply space-y-6;
+    }
+
+    .glass-popover {
+        @apply rounded-xl border p-3 shadow-lg backdrop-blur-sm;
+        background: color-mix(in srgb, var(--glass) 96%, #0b1220 4%);
+        border-color: var(--line);
+    }
+
+    .glass-header {
+        @apply rounded-2xl border px-4 py-3 shadow-none backdrop-blur-sm;
+        background: var(--glass);
+        border-color: var(--line);
+    }
+
+    .muted-text {
+        color: var(--muted);
+    }
+
+    .text-main {
+        color: var(--text);
+    }
+
+    .param-value {
+        @apply text-base font-extrabold tracking-tight sm:text-lg;
+        font-family: 'Roboto Condensed', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+    }
+
+    .input {
+        @apply w-full rounded-xl border px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30;
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.03);
+        border-color: rgba(255, 255, 255, 0.12);
+    }
+
+    .input::placeholder {
+        color: color-mix(in srgb, var(--muted) 78%, transparent);
+    }
+
+    .btn-primary {
+        @apply rounded-xl px-3 py-2 text-sm font-semibold text-white transition;
+        background: linear-gradient(180deg, #1f9bde 0%, #0d7ec7 100%);
+        border: 1px solid rgba(120, 200, 255, 0.35);
+    }
+
+    .btn-secondary {
+        @apply rounded-xl px-3 py-2 text-sm font-semibold transition;
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .btn-danger {
+        @apply rounded-xl px-3 py-2 text-sm font-semibold text-rose-100 transition;
+        background: linear-gradient(180deg, #be3f58 0%, #9f2640 100%);
+        border: 1px solid rgba(255, 140, 160, 0.35);
+    }
+
+    .btn-primary:disabled,
+    .btn-secondary:disabled,
+    .btn-danger:disabled {
+        @apply cursor-not-allowed opacity-55;
+    }
+
+    .tab-btn {
+        @apply rounded-full px-3 py-1.5 text-xs font-semibold transition;
+        color: var(--muted);
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid var(--line);
+    }
+
+    .tab-btn-active {
+        color: var(--text);
+        background: rgba(120, 200, 255, 0.22);
+        border-color: rgba(120, 200, 255, 0.45);
+    }
+
+    .state-pill {
+        @apply inline-flex min-w-[74px] items-center justify-center whitespace-nowrap rounded-full px-2 py-1 text-[11px] uppercase leading-none tracking-wide;
+        background: rgba(16, 185, 129, 0.18);
+        color: #34d399;
+        border: 1px solid rgba(16, 185, 129, 0.28);
+    }
+
+    .domain-chip {
+        @apply inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-[10px] font-bold uppercase tracking-tight;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--text);
+    }
+
+    .check-field {
+        @apply inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm;
+        border-color: var(--line);
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.02);
+    }
+
+    .device-group {
+        @apply rounded-2xl border p-4;
+        border-color: var(--line);
+        background: rgba(255, 255, 255, 0.02);
+    }
+
+    .entity-card {
+        @apply rounded-xl border p-3;
+        border-color: var(--line);
+        background: rgba(255, 255, 255, 0.02);
+    }
+
+    .cap-chip {
+        @apply rounded-full px-2 py-0.5 text-[10px] uppercase tracking-wide;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--muted);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .btn-plus-toggle {
+        @apply inline-flex h-9 w-9 items-center justify-center rounded-full text-lg font-bold leading-none transition;
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid var(--line);
+    }
+
+    .btn-plus-toggle-active {
+        color: #d1fae5;
+        background: rgba(16, 185, 129, 0.2);
+        border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .toolbar-sticky {
+        @apply sticky top-3 z-20 rounded-xl border p-2 sm:p-3;
+        border-color: var(--line);
+        background: color-mix(in srgb, var(--glass) 94%, #0b1220 6%);
+        backdrop-filter: blur(8px);
+    }
+
+    .meta-details {
+        @apply mt-2 rounded-lg border p-2 text-xs;
+        border-color: rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.02);
+        color: var(--muted);
+    }
+
+    .meta-summary {
+        @apply cursor-pointer text-xs font-semibold;
+        color: var(--muted);
+    }
+
+    .skeleton {
+        @apply relative overflow-hidden rounded-md;
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    .skeleton::after {
+        content: '';
+        @apply absolute inset-0;
+        transform: translateX(-100%);
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+        animation: shimmer 1.2s infinite;
+    }
+
+    .spinner {
+        @apply inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/35 border-t-white;
+    }
+
+    .toast {
+        @apply fixed right-4 top-4 z-50 max-w-sm rounded-xl border px-4 py-3 text-sm shadow-lg;
+        background: rgba(16, 185, 129, 0.14);
+        border-color: rgba(16, 185, 129, 0.45);
+        color: #d1fae5;
+        backdrop-filter: blur(8px);
+    }
+
+    html:not(.dark) .glass-panel,
+    html:not(.dark) .glass-header,
+    html:not(.dark) .glass-popover,
+    html:not(.dark) .device-group,
+    html:not(.dark) .entity-card,
+    html:not(.dark) .toolbar-sticky {
+        background: rgba(255, 255, 255, 0.9);
+        border-color: rgba(148, 163, 184, 0.34);
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+    }
+
+    html:not(.dark) .btn-secondary,
+    html:not(.dark) .tab-btn,
+    html:not(.dark) .check-field,
+    html:not(.dark) .domain-chip,
+    html:not(.dark) .cap-chip {
+        background: rgba(255, 255, 255, 0.82);
+        border-color: rgba(148, 163, 184, 0.42);
+    }
+
+    html:not(.dark) .domain-chip {
+        border: 1px solid rgba(71, 85, 105, 0.35);
+        font-weight: 800;
+    }
+}
+
+@keyframes shimmer {
+    100% {
+        transform: translateX(100%);
+    }
+}

@@ -1,0 +1,449 @@
+import './bootstrap';
+import Alpine from 'alpinejs';
+
+window.widgetCard = function widgetCard(initial) {
+    return {
+        ...initial,
+        enabled: initial.enabled ?? true,
+        state: 'pending',
+        stateLabel: 'Loading',
+        statusClass: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
+        valueText: 'Caricamento dati...',
+        valueClass: 'text-slate-700 dark:text-slate-300',
+        cardClass: 'border-slate-300 dark:border-slate-800',
+        domainChipText: 'GEN',
+        domainChipClass: 'bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-300',
+        subText: '',
+        showMetrics: false,
+        metricLeftLabel: '',
+        metricLeftValue: '',
+        metricRightLabel: '',
+        metricRightValue: '',
+        showProgress: false,
+        progressLabel: '',
+        progressValue: 0,
+        canControl: false,
+        canDim: false,
+        canColor: false,
+        controlPanelOpen: false,
+        quickAction: 'toggle',
+        quickActionLabel: 'Toggle',
+        dimmerValue: 50,
+        colorHex: '#ffffff',
+        controlBusy: false,
+        dimmerTimer: null,
+        colorTimer: null,
+        metaText: `Refresh ogni ${initial.refreshSeconds}s`,
+        metaTitle: '',
+        timer: null,
+
+        init() {
+            if (!this.enabled) {
+                this.state = 'offline';
+                this.stateLabel = 'Disabled';
+                this.statusClass = 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+                this.valueText = 'Widget disabilitato';
+                this.valueClass = 'text-slate-500 dark:text-slate-400';
+                this.metaText = 'Abilitalo da Editor o Integrazione';
+                return;
+            }
+            this.refreshWidget();
+            this.timer = setInterval(() => this.refreshWidget(), this.refreshSeconds * 1000);
+        },
+
+        async refreshWidget() {
+            try {
+                const response = await fetch(`/api/widgets/${this.id}/data`, {
+                    headers: { Accept: 'application/json' },
+                });
+                const data = await response.json();
+
+                this.state = data.status ?? (response.ok ? 'ok' : 'error');
+                this.stateLabel = this.state === 'ok' ? 'Online' : (this.state === 'pending' ? 'Pending' : 'Offline');
+                this.statusClass = this.state === 'ok'
+                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                    : (this.state === 'pending'
+                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
+                        : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300');
+                this.valueClass = 'text-slate-700 dark:text-slate-300';
+                this.cardClass = 'border-slate-300 dark:border-slate-800';
+                this.domainChipText = this.type === 'ha_entity' ? 'HA' : 'API';
+                this.domainChipClass = this.type === 'ha_entity'
+                    ? 'bg-indigo-200 text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-300'
+                    : 'bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-300';
+                this.subText = '';
+                this.showMetrics = false;
+                this.metricLeftLabel = '';
+                this.metricLeftValue = '';
+                this.metricRightLabel = '';
+                this.metricRightValue = '';
+                this.showProgress = false;
+                this.progressLabel = '';
+                this.progressValue = 0;
+                this.canControl = false;
+                this.canDim = false;
+                this.canColor = false;
+                this.quickAction = 'toggle';
+                this.quickActionLabel = 'Toggle';
+                this.metaTitle = '';
+
+                if (this.state === 'ok') {
+                    if (this.type === 'ha_entity' && data.value && typeof data.value === 'object') {
+                        const entity = data.value;
+                        const entityId = String(entity.entity_id ?? '');
+                        const rawState = String(entity.state ?? 'unknown');
+                        const unit = entity.unit_of_measurement ? ` ${entity.unit_of_measurement}` : '';
+                        const domain = String(entity.domain ?? (entityId.includes('.') ? entityId.split('.')[0] : 'sensor'));
+                        const attributes = entity.attributes ?? {};
+                        const capabilities = entity.capabilities ?? {};
+
+                        const domainStyle = this.domainStyle(domain);
+                        this.cardClass = domainStyle.cardClass;
+                        this.valueClass = domainStyle.valueClass;
+                        this.domainChipText = domainStyle.chipText;
+                        this.domainChipClass = domainStyle.chipClass;
+                        this.subText = this.buildSubText(domain, attributes);
+
+                        this.valueText = this.formatHaValue(domain, rawState, unit, attributes, capabilities);
+                        this.metaText = data.checked_at
+                            ? `Aggiornato: ${new Date(data.checked_at).toLocaleTimeString()}`
+                            : 'Aggiornato';
+                        this.metaTitle = entityId;
+                        this.statusClass = domainStyle.statusClass;
+                        this.applyDomainLayout(domain, rawState, attributes, unit, capabilities);
+                        this.applyControls(domain, attributes, capabilities);
+                        this.applyQuickAction(domain, rawState);
+                    } else {
+                        this.valueText = typeof data.value === 'object'
+                            ? JSON.stringify(data.value)
+                            : String(data.value ?? 'OK');
+                        this.subText = '';
+                        this.metaText = data.checked_at ? `Aggiornato: ${new Date(data.checked_at).toLocaleTimeString()}` : 'Disponibile';
+                        this.metaTitle = '';
+                    }
+                } else {
+                    this.valueText = data.message ?? 'Errore';
+                    this.subText = '';
+                    this.metaText = data.error ?? `Refresh ogni ${this.refreshSeconds}s`;
+                    this.metaTitle = '';
+                }
+            } catch (error) {
+                this.state = 'error';
+                this.stateLabel = 'Offline';
+                this.statusClass = 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300';
+                this.valueText = 'Errore di rete';
+                this.valueClass = 'text-rose-700 dark:text-rose-300';
+                this.cardClass = 'border-rose-300 dark:border-rose-700/40';
+                this.domainChipText = 'ERR';
+                this.domainChipClass = 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300';
+                this.subText = '';
+                this.metaText = error.message;
+            }
+        },
+
+        applyControls(domain, attributes, capabilities) {
+            if (domain === 'switch') {
+                this.canControl = Boolean(capabilities.controllable ?? true);
+                this.canDim = false;
+                this.canColor = false;
+                return;
+            }
+
+            if (domain === 'light') {
+                this.canControl = Boolean(capabilities.controllable ?? true);
+                this.canDim = Boolean(capabilities.supports_dimmer ?? false);
+                this.canColor = Boolean(capabilities.supports_color ?? false);
+
+                const brightness = Number(attributes.brightness);
+                if (this.canDim && Number.isFinite(brightness)) {
+                    this.dimmerValue = Math.max(0, Math.min(100, Math.round((brightness / 255) * 100)));
+                }
+
+                if (this.canColor && Array.isArray(attributes.rgb_color) && attributes.rgb_color.length === 3) {
+                    this.colorHex = this.rgbToHex(attributes.rgb_color[0], attributes.rgb_color[1], attributes.rgb_color[2]);
+                }
+                return;
+            }
+
+            this.canControl = false;
+            this.canDim = false;
+            this.canColor = false;
+            this.controlPanelOpen = false;
+        },
+
+        applyQuickAction(domain, rawState) {
+            if ((domain !== 'switch' && domain !== 'light') || !this.canControl) {
+                this.quickAction = 'toggle';
+                this.quickActionLabel = 'Toggle';
+                return;
+            }
+
+            const normalized = String(rawState).toLowerCase();
+            if (normalized === 'on') {
+                this.quickAction = 'turn_off';
+                this.quickActionLabel = 'Spegni';
+                return;
+            }
+
+            if (normalized === 'off') {
+                this.quickAction = 'turn_on';
+                this.quickActionLabel = 'Accendi';
+                return;
+            }
+
+            this.quickAction = 'toggle';
+            this.quickActionLabel = 'Toggle';
+        },
+
+        applyDomainLayout(domain, rawState, attributes, unit, capabilities) {
+            if (domain === 'light') {
+                const brightness = Number(attributes.brightness);
+                if (Boolean(capabilities.supports_dimmer) && Number.isFinite(brightness)) {
+                    this.showProgress = true;
+                    this.progressLabel = 'Luminosita';
+                    this.progressValue = Math.max(0, Math.min(100, Math.round((brightness / 255) * 100)));
+                }
+
+                const deviceClass = attributes.device_class ? `Classe: ${attributes.device_class}` : '';
+                this.subText = deviceClass;
+                return;
+            }
+
+            if (domain === 'climate') {
+                const currTemp = attributes.current_temperature ?? null;
+                const targetTemp = attributes.temperature ?? null;
+                const humidity = attributes.current_humidity ?? attributes.humidity ?? null;
+
+                if (currTemp !== null || targetTemp !== null || humidity !== null) {
+                    this.showMetrics = true;
+                    this.metricLeftLabel = 'Temperatura';
+                    this.metricLeftValue = currTemp !== null ? `${currTemp}${unit || ' °C'}` : '-';
+                    this.metricRightLabel = 'Target / Umidita';
+                    const right = [];
+                    if (targetTemp !== null) right.push(`${targetTemp}${unit || ' °C'}`);
+                    if (humidity !== null) right.push(`${humidity}%`);
+                    this.metricRightValue = right.length > 0 ? right.join(' | ') : '-';
+                }
+                return;
+            }
+
+            if (domain === 'sensor') {
+                const battery = attributes.battery_level;
+                if (battery !== undefined && battery !== null) {
+                    this.showMetrics = true;
+                    this.metricLeftLabel = 'Batteria';
+                    this.metricLeftValue = `${battery}%`;
+                    this.metricRightLabel = 'Stato';
+                    this.metricRightValue = rawState + (unit || '');
+                }
+                return;
+            }
+        },
+
+        formatHaState(domain, state) {
+            const normalized = state.toLowerCase();
+
+            if (domain === 'person' || domain === 'device_tracker') {
+                return normalized === 'home' ? 'In casa' : (normalized === 'not_home' ? 'Fuori casa' : state);
+            }
+
+            if (domain === 'binary_sensor' || domain === 'switch' || domain === 'light') {
+                return normalized === 'on' ? 'Attivo' : (normalized === 'off' ? 'Disattivo' : state);
+            }
+
+            return state;
+        },
+
+        formatHaValue(domain, rawState, unit, attributes, capabilities) {
+            const normalized = rawState.toLowerCase();
+
+            if (domain === 'light') {
+                const brightness = Number(attributes.brightness);
+                const percent = Number.isFinite(brightness) ? Math.round((brightness / 255) * 100) : null;
+                const base = normalized === 'on' ? 'Accesa' : (normalized === 'off' ? 'Spenta' : rawState);
+                return percent !== null && normalized === 'on' && Boolean(capabilities.supports_dimmer) ? `${base} ${percent}%` : base;
+            }
+
+            if (domain === 'climate') {
+                const temp = attributes.current_temperature ?? attributes.temperature;
+                if (temp !== undefined && temp !== null && temp !== '') {
+                    return `${temp}${unit || ' °C'}`;
+                }
+            }
+
+            if (domain === 'person' || domain === 'device_tracker' || domain === 'binary_sensor' || domain === 'switch') {
+                return this.formatHaState(domain, rawState);
+            }
+
+            return `${rawState}${unit}`;
+        },
+
+        buildSubText(domain, attributes) {
+            if (domain === 'climate') {
+                const action = attributes.hvac_action ? `Azione: ${attributes.hvac_action}` : null;
+                const humidity = attributes.current_humidity ?? attributes.humidity;
+                const humText = humidity !== undefined && humidity !== null && humidity !== '' ? `Umidita: ${humidity}%` : null;
+                return [action, humText].filter(Boolean).join(' | ');
+            }
+
+            if (domain === 'sensor' && attributes.battery_level !== undefined && attributes.battery_level !== null) {
+                return `Batteria: ${attributes.battery_level}%`;
+            }
+
+            return '';
+        },
+
+        async sendAction(action, value = null) {
+            if (this.controlBusy) {
+                return;
+            }
+
+            this.controlBusy = true;
+            try {
+                const response = await fetch(`/api/widgets/${this.id}/action`, {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ action, value }),
+                });
+                const data = await response.json();
+
+                if (!response.ok || data.status !== 'ok') {
+                    this.metaText = data.message ?? 'Comando non riuscito';
+                } else {
+                    this.metaText = 'Comando inviato';
+                    await this.refreshWidget();
+                }
+            } catch (error) {
+                this.metaText = `Errore comando: ${error.message}`;
+            } finally {
+                this.controlBusy = false;
+            }
+        },
+
+        async sendColor() {
+            const rgb = this.hexToRgb(this.colorHex);
+            if (!rgb) {
+                this.metaText = 'Colore non valido';
+                return;
+            }
+            await this.sendAction('set_color', rgb);
+        },
+
+        queueDimmerUpdate() {
+            if (!this.canDim) {
+                return;
+            }
+
+            const next = Number(this.dimmerValue);
+            if (!Number.isFinite(next)) {
+                return;
+            }
+
+            this.metaText = `Luminosita: ${next}%`;
+            clearTimeout(this.dimmerTimer);
+            this.dimmerTimer = setTimeout(() => {
+                this.sendAction('set_brightness', next);
+            }, 280);
+        },
+
+        queueColorUpdate() {
+            if (!this.canColor) {
+                return;
+            }
+
+            this.metaText = `Colore: ${this.colorHex}`;
+            clearTimeout(this.colorTimer);
+            this.colorTimer = setTimeout(() => {
+                this.sendColor();
+            }, 280);
+        },
+
+
+        rgbToHex(r, g, b) {
+            const toHex = (n) => Number(Math.max(0, Math.min(255, n))).toString(16).padStart(2, '0');
+            return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+        },
+
+        hexToRgb(hex) {
+            const value = String(hex).replace('#', '').trim();
+            if (!/^[0-9a-fA-F]{6}$/.test(value)) {
+                return null;
+            }
+
+            return [
+                parseInt(value.slice(0, 2), 16),
+                parseInt(value.slice(2, 4), 16),
+                parseInt(value.slice(4, 6), 16),
+            ];
+        },
+
+        domainStyle(domain) {
+            const styles = {
+                person: {
+                    cardClass: 'border-indigo-300 dark:border-indigo-700/50',
+                    valueClass: 'text-indigo-700 dark:text-indigo-300',
+                    statusClass: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300',
+                    chipText: 'PER',
+                    chipClass: 'bg-indigo-200 text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-300',
+                },
+                device_tracker: {
+                    cardClass: 'border-indigo-300 dark:border-indigo-700/50',
+                    valueClass: 'text-indigo-700 dark:text-indigo-300',
+                    statusClass: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300',
+                    chipText: 'TRK',
+                    chipClass: 'bg-indigo-200 text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-300',
+                },
+                sensor: {
+                    cardClass: 'border-emerald-300 dark:border-emerald-700/50',
+                    valueClass: 'text-emerald-700 dark:text-emerald-300',
+                    statusClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
+                    chipText: 'SNS',
+                    chipClass: 'bg-emerald-200 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-300',
+                },
+                binary_sensor: {
+                    cardClass: 'border-amber-300 dark:border-amber-700/50',
+                    valueClass: 'text-amber-700 dark:text-amber-300',
+                    statusClass: 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
+                    chipText: 'BIN',
+                    chipClass: 'bg-amber-200 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300',
+                },
+                switch: {
+                    cardClass: 'border-sky-300 dark:border-sky-700/50',
+                    valueClass: 'text-sky-700 dark:text-sky-300',
+                    statusClass: 'bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300',
+                    chipText: 'SW',
+                    chipClass: 'bg-sky-200 text-sky-900 dark:bg-sky-500/20 dark:text-sky-300',
+                },
+                light: {
+                    cardClass: 'border-yellow-300 dark:border-yellow-700/50',
+                    valueClass: 'text-yellow-700 dark:text-yellow-300',
+                    statusClass: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300',
+                    chipText: 'LGT',
+                    chipClass: 'bg-yellow-200 text-yellow-900 dark:bg-yellow-500/20 dark:text-yellow-300',
+                },
+                climate: {
+                    cardClass: 'border-cyan-300 dark:border-cyan-700/50',
+                    valueClass: 'text-cyan-700 dark:text-cyan-300',
+                    statusClass: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300',
+                    chipText: 'CLM',
+                    chipClass: 'bg-cyan-200 text-cyan-900 dark:bg-cyan-500/20 dark:text-cyan-300',
+                },
+            };
+
+            return styles[domain] ?? {
+                cardClass: 'border-slate-300 dark:border-slate-800',
+                valueClass: 'text-slate-700 dark:text-slate-300',
+                statusClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
+                chipText: 'HA',
+                chipClass: 'bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-300',
+            };
+        },
+    };
+};
+
+
+window.Alpine = Alpine;
+Alpine.start();
