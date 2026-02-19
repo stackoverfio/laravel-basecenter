@@ -51,7 +51,7 @@
             </div>
         </section>
 
-        <section x-data="{ activeTab: 'all', matches(type) { return this.activeTab === 'all' || (this.activeTab === 'ha_entity' ? ['ha_entity', 'ha_env_combo'].includes(type) : this.activeTab === type); } }">
+        <section x-data="{ activeTab: 'all', matches(type) { return this.activeTab === 'all' || (this.activeTab === 'ha_entity' ? ['ha_entity', 'ha_env_combo', 'ha_pihole_combo', 'ha_speedtest_combo'].includes(type) : this.activeTab === type); } }">
             <div class="mb-3 flex items-center justify-between">
                 <h2 class="text-base font-semibold text-main">Status Widgets</h2>
                 <p class="muted-text text-xs">Aggiornamento automatico</p>
@@ -62,7 +62,7 @@
                     Tutti ({{ $enabledWidgets->count() }})
                 </button>
                 <button type="button" class="tab-btn" :class="activeTab === 'ha_entity' ? 'tab-btn-active' : ''" @click="activeTab = 'ha_entity'">
-                    Home Assistant ({{ $enabledWidgets->whereIn('type', ['ha_entity', 'ha_env_combo'])->count() }})
+                    Home Assistant ({{ $enabledWidgets->whereIn('type', ['ha_entity', 'ha_env_combo', 'ha_pihole_combo', 'ha_speedtest_combo'])->count() }})
                 </button>
                 <button type="button" class="tab-btn" :class="activeTab === 'json' ? 'tab-btn-active' : ''" @click="activeTab = 'json'">
                     JSON API ({{ $enabledWidgets->where('type', 'json')->count() }})
@@ -91,8 +91,9 @@
                             <div>
                                 <div class="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
                                     <div class="flex min-w-0 items-center gap-2">
-                                        <span class="domain-chip" :class="domainChipClass" x-text="domainChipText"></span>
-                                        <h3 class="text-sm font-semibold text-main" x-text="title"></h3>
+                                        <img x-show="isPiHole" :src="piHoleLogoUrl" alt="Pi-hole" class="pihole-chip-logo" />
+                                        <span x-show="!isPiHole" class="domain-chip" :class="domainChipClass" x-text="domainChipText"></span>
+                                        <h3 class="text-sm font-semibold text-main" x-text="displayTitle"></h3>
                                     </div>
                                     <span class="status-bubble"
                                           :class="state === 'ok' ? 'status-bubble-online' : (state === 'pending' ? 'status-bubble-pending' : 'status-bubble-offline')"
@@ -107,8 +108,31 @@
                                         <div class="skeleton h-4 w-2/3"></div>
                                     </div>
                                 </template>
-                                <p class="param-value mb-2" x-show="state !== 'pending'" :class="valueClass" x-text="valueText">Caricamento dati...</p>
-                                <p class="muted-text mb-1 text-xs" x-show="state !== 'pending' && subText" x-text="subText"></p>
+                                <p class="param-value mb-2" x-show="state !== 'pending' && !showPiHoleCombo && !showSpeedtestCombo" :class="valueClass" x-text="valueText">Caricamento dati...</p>
+                                <p class="muted-text mb-1 text-xs" x-show="state !== 'pending' && !showPiHoleCombo && !showSpeedtestCombo && subText" x-text="subText"></p>
+
+                                <div class="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-2" x-show="showPiHoleCombo">
+                                    <template x-for="stat in piHoleStats" :key="stat.key">
+                                        <div class="rounded-lg border border-white/15 bg-white/[0.03] px-2 py-1.5">
+                                            <p class="muted-text text-[10px] uppercase tracking-wide" x-text="stat.label"></p>
+                                            <p class="text-xs font-semibold text-main" x-text="stat.value"></p>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                <div class="mb-2 speedtest-strip" x-show="showSpeedtestCombo">
+                                    <template x-for="stat in speedtestStats" :key="stat.key">
+                                        <div class="speedtest-stat">
+                                            <p class="speedtest-stat-label">
+                                                <span x-show="stat.icon === 'down'">↓</span>
+                                                <span x-show="stat.icon === 'up'">↑</span>
+                                                <span x-show="stat.icon === 'ping'">◉</span>
+                                                <span x-text="stat.label"></span>
+                                            </p>
+                                            <p class="speedtest-stat-value" x-text="stat.value"></p>
+                                        </div>
+                                    </template>
+                                </div>
 
                                 <div class="mb-2 grid grid-cols-2 gap-2" x-show="showMetrics">
                                     <div class="rounded-lg border border-white/15 bg-white/[0.03] px-2 py-1.5">
@@ -350,6 +374,8 @@
                                 <option value="json">json</option>
                                 <option value="ha_entity">ha_entity</option>
                                 <option value="ha_env_combo">ha_env_combo</option>
+                                <option value="ha_pihole_combo">ha_pihole_combo</option>
+                                <option value="ha_speedtest_combo">ha_speedtest_combo</option>
                             </select>
                             @error('widgetForm.type') <p class="mt-1 text-xs text-rose-300">{{ $message }}</p> @enderror
                         </label>

@@ -106,7 +106,6 @@
                         window.open(`https://www.google.com/search?q=${encodeURIComponent(value)}`, '_blank', 'noopener');
                         query = '';
                       ">
-                    <span class="google-search-leading" aria-hidden="true">+</span>
                     <input type="text"
                            class="google-search-input"
                            x-model="query"

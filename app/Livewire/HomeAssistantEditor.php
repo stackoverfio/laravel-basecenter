@@ -179,10 +179,144 @@ class HomeAssistantEditor extends Component
         session()->flash('status', "Widget '{$title}' aggiunto a Base.");
     }
 
+    public function togglePiHoleWidgetPreset(
+        string $adsBlockedTodayEntityId,
+        string $adsPercentTodayEntityId,
+        string $queriesTodayEntityId,
+        string $queriesCachedEntityId,
+        string $domainsBlockedEntityId,
+        int $refreshSeconds = 30
+    ): void {
+        $entities = [
+            trim($adsBlockedTodayEntityId),
+            trim($adsPercentTodayEntityId),
+            trim($queriesTodayEntityId),
+            trim($queriesCachedEntityId),
+            trim($domainsBlockedEntityId),
+        ];
+
+        if (collect($entities)->contains(fn ($item) => $item === '')) {
+            session()->flash('status', 'Dati widget Pi-hole non validi.');
+            return;
+        }
+
+        $endpoint = implode('|', $entities);
+        $deviceName = collect((array) data_get($this->discovery, 'integrable_entities', []))
+            ->firstWhere('entity_id', $adsBlockedTodayEntityId)['device_name'] ?? '';
+        $title = trim((string) $deviceName) !== '' ? trim((string) $deviceName).' Pi-hole' : 'Pi-hole';
+
+        $existing = Widget::query()
+            ->where('type', 'ha_pihole_combo')
+            ->where('endpoint_url', $endpoint)
+            ->first();
+
+        if ($existing) {
+            $removedTitle = $existing->title;
+            $existing->delete();
+            session()->flash('status', "Widget '{$removedTitle}' rimosso da Base.");
+
+            return;
+        }
+
+        $baseKey = Str::of((string) $deviceName)
+            ->replace('.', '_')
+            ->replace('-', '_')
+            ->replace(' ', '_')
+            ->lower()
+            ->toString();
+        $baseKey = $baseKey !== '' ? "{$baseKey}_pihole" : 'pihole_combo';
+
+        $key = $baseKey;
+        $suffix = 2;
+        while (Widget::query()->where('key', $key)->exists()) {
+            $key = "{$baseKey}_{$suffix}";
+            $suffix++;
+        }
+
+        $maxOrder = (int) Widget::query()->max('order');
+
+        Widget::query()->create([
+            'key' => $key,
+            'title' => $title,
+            'type' => 'ha_pihole_combo',
+            'endpoint_url' => $endpoint,
+            'refresh_seconds' => max(5, min(3600, $refreshSeconds)),
+            'order' => $maxOrder + 10,
+            'enabled' => true,
+        ]);
+
+        session()->flash('status', "Widget '{$title}' aggiunto a Base.");
+    }
+
+    public function toggleSpeedtestWidgetPreset(
+        string $downloadEntityId,
+        string $uploadEntityId,
+        string $pingEntityId,
+        int $refreshSeconds = 60
+    ): void {
+        $entities = [
+            trim($downloadEntityId),
+            trim($uploadEntityId),
+            trim($pingEntityId),
+        ];
+
+        if (collect($entities)->contains(fn ($item) => $item === '')) {
+            session()->flash('status', 'Dati widget Speedtest non validi.');
+            return;
+        }
+
+        $endpoint = implode('|', $entities);
+        $deviceName = collect((array) data_get($this->discovery, 'integrable_entities', []))
+            ->firstWhere('entity_id', $downloadEntityId)['device_name'] ?? '';
+        $title = trim((string) $deviceName) !== '' ? trim((string) $deviceName).' Speedtest' : 'Speedtest';
+
+        $existing = Widget::query()
+            ->where('type', 'ha_speedtest_combo')
+            ->where('endpoint_url', $endpoint)
+            ->first();
+
+        if ($existing) {
+            $removedTitle = $existing->title;
+            $existing->delete();
+            session()->flash('status', "Widget '{$removedTitle}' rimosso da Base.");
+
+            return;
+        }
+
+        $baseKey = Str::of((string) $deviceName)
+            ->replace('.', '_')
+            ->replace('-', '_')
+            ->replace(' ', '_')
+            ->lower()
+            ->toString();
+        $baseKey = $baseKey !== '' ? "{$baseKey}_speedtest" : 'speedtest_combo';
+
+        $key = $baseKey;
+        $suffix = 2;
+        while (Widget::query()->where('key', $key)->exists()) {
+            $key = "{$baseKey}_{$suffix}";
+            $suffix++;
+        }
+
+        $maxOrder = (int) Widget::query()->max('order');
+
+        Widget::query()->create([
+            'key' => $key,
+            'title' => $title,
+            'type' => 'ha_speedtest_combo',
+            'endpoint_url' => $endpoint,
+            'refresh_seconds' => max(5, min(3600, $refreshSeconds)),
+            'order' => $maxOrder + 10,
+            'enabled' => true,
+        ]);
+
+        session()->flash('status', "Widget '{$title}' aggiunto a Base.");
+    }
+
     public function render()
     {
         $customWidgets = Widget::query()
-            ->whereIn('type', ['ha_entity', 'ha_env_combo'])
+            ->whereIn('type', ['ha_entity', 'ha_env_combo', 'ha_pihole_combo', 'ha_speedtest_combo'])
             ->ordered()
             ->get(['id', 'key', 'title', 'type', 'refresh_seconds', 'enabled', 'endpoint_url']);
 
@@ -196,10 +330,22 @@ class HomeAssistantEditor extends Component
             ->get(['id', 'endpoint_url', 'enabled'])
             ->keyBy('endpoint_url');
 
+        $haPiHoleWidgets = Widget::query()
+            ->where('type', 'ha_pihole_combo')
+            ->get(['id', 'endpoint_url', 'enabled'])
+            ->keyBy('endpoint_url');
+
+        $haSpeedtestWidgets = Widget::query()
+            ->where('type', 'ha_speedtest_combo')
+            ->get(['id', 'endpoint_url', 'enabled'])
+            ->keyBy('endpoint_url');
+
         $view = view('livewire.home-assistant-editor', [
             'customWidgets' => $customWidgets,
             'haWidgets' => $haWidgets,
             'haEnvWidgets' => $haEnvWidgets,
+            'haPiHoleWidgets' => $haPiHoleWidgets,
+            'haSpeedtestWidgets' => $haSpeedtestWidgets,
         ]);
 
         if ($this->embedded) {

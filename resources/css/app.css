@@ -176,6 +176,30 @@
         color: var(--text);
     }
 
+    .pihole-chip-logo {
+        @apply inline-block h-6 w-6 rounded-md object-contain;
+        background: rgba(255, 255, 255, 0.08);
+        padding: 2px;
+    }
+
+    .speedtest-strip {
+        @apply flex flex-wrap gap-3;
+    }
+
+    .speedtest-stat {
+        @apply min-w-[96px];
+    }
+
+    .speedtest-stat-label {
+        @apply mb-0.5 flex items-center gap-1 text-xs uppercase tracking-wide;
+        color: var(--muted);
+    }
+
+    .speedtest-stat-value {
+        @apply text-base font-semibold leading-tight;
+        color: #5eead4;
+    }
+
     .check-field {
         @apply inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm;
         border-color: var(--line);
@@ -257,17 +281,13 @@
         filter: none;
     }
 
-    .google-search-leading {
-        @apply inline-flex h-10 w-10 items-center justify-center rounded-full text-2xl font-semibold;
-        color: #e5e7eb;
-        background: rgba(255, 255, 255, 0.08);
-    }
-
     .google-search-form {
-        @apply grid w-full max-w-4xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-full px-3 py-2;
-        background: rgba(73, 79, 88, 0.9);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        box-shadow: 0 16px 30px rgba(2, 8, 23, 0.25);
+        @apply grid w-full max-w-3xl grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-full px-3 py-2;
+        background: color-mix(in srgb, var(--glass) 88%, #050a14 12%);
+        border: 1px solid var(--line);
+        box-shadow: 0 14px 26px rgba(2, 8, 23, 0.3);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
     }
 
     .google-search-input {
@@ -407,6 +427,10 @@
         font-weight: 800;
     }
 
+    html:not(.dark) .pihole-chip-logo {
+        background: rgba(15, 23, 42, 0.08);
+    }
+
     html:not(.dark) .scene-card-widget {
         background: rgba(255, 255, 255, 0.94);
     }
@@ -422,19 +446,14 @@
     }
 
     html:not(.dark) .google-search-form {
-        background: rgba(226, 232, 240, 0.92);
-        border-color: rgba(100, 116, 139, 0.32);
+        background: color-mix(in srgb, var(--glass) 96%, #ffffff 4%);
+        border-color: rgba(100, 116, 139, 0.28);
         box-shadow: 0 14px 30px rgba(15, 23, 42, 0.12);
     }
 
     html:not(.dark) .google-search-input,
     html:not(.dark) .google-search-submit {
         color: #0f172a;
-    }
-
-    html:not(.dark) .google-search-leading {
-        color: #334155;
-        background: rgba(15, 23, 42, 0.08);
     }
 
     html:not(.dark) .google-search-submit {

@@ -51,62 +51,6 @@
         @endif
     </section>
 
-    <section x-data="{ activeStatus: 'all', activeType: 'all', matches(enabled, type) { return (this.activeStatus === 'all' || (this.activeStatus === 'enabled' ? enabled : !enabled)) && (this.activeType === 'all' || this.activeType === type); } }"
-             class="glass-panel mb-6 sm:p-5">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h2 class="text-main text-base font-semibold">Widget Personalizzati</h2>
-                <p class="muted-text text-xs">Anteprima live dei widget già creati in Base.</p>
-            </div>
-            <a href="{{ route('editor.index') }}" class="btn-secondary">Apri Editor</a>
-        </div>
-
-        <div class="mb-2 flex flex-wrap gap-2">
-            <button type="button" class="tab-btn" :class="activeStatus === 'all' ? 'tab-btn-active' : ''" @click="activeStatus = 'all'">Tutti ({{ $customWidgets->count() }})</button>
-            <button type="button" class="tab-btn" :class="activeStatus === 'enabled' ? 'tab-btn-active' : ''" @click="activeStatus = 'enabled'">Attivi ({{ $customWidgets->where('enabled', true)->count() }})</button>
-            <button type="button" class="tab-btn" :class="activeStatus === 'disabled' ? 'tab-btn-active' : ''" @click="activeStatus = 'disabled'">Disattivati ({{ $customWidgets->where('enabled', false)->count() }})</button>
-        </div>
-
-        <div class="mb-4 flex flex-wrap gap-2">
-            <button type="button" class="tab-btn" :class="activeType === 'all' ? 'tab-btn-active' : ''" @click="activeType = 'all'">Tipi: Tutti</button>
-            <button type="button" class="tab-btn" :class="activeType === 'ha_entity' ? 'tab-btn-active' : ''" @click="activeType = 'ha_entity'">HA Entity</button>
-            <button type="button" class="tab-btn" :class="activeType === 'ha_env_combo' ? 'tab-btn-active' : ''" @click="activeType = 'ha_env_combo'">HA Env Combo</button>
-        </div>
-
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 sm:gap-4">
-            @forelse ($customWidgets as $widget)
-                <article x-data="widgetCard({ id: {{ $widget->id }}, title: @js($widget->title), type: @js($widget->type), refreshSeconds: {{ $widget->refresh_seconds }}, enabled: {{ $widget->enabled ? 'true' : 'false' }} })"
-                         x-init="init()"
-                         x-show="matches({{ $widget->enabled ? 'true' : 'false' }}, '{{ $widget->type }}')"
-                         class="glass-panel"
-                         :class="cardClass">
-                    <div class="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
-                        <div class="flex min-w-0 items-start gap-2">
-                            <span class="domain-chip" :class="domainChipClass" x-text="domainChipText"></span>
-                            <h3 class="text-main text-sm font-semibold leading-snug break-words" x-text="title"></h3>
-                        </div>
-                        <span class="status-bubble"
-                              :class="state === 'ok' ? 'status-bubble-online' : (state === 'pending' ? 'status-bubble-pending' : 'status-bubble-offline')"
-                              :title="`${stateLabel} - ${metaText}`"
-                              :aria-label="`${stateLabel} - ${metaText}`"></span>
-                        <span class="sr-only" x-text="`${stateLabel} - ${metaText}`"></span>
-                    </div>
-
-                    <template x-if="state === 'pending'">
-                        <div class="mb-3 space-y-2">
-                            <div class="skeleton h-6 w-1/2"></div>
-                            <div class="skeleton h-4 w-2/3"></div>
-                        </div>
-                    </template>
-                    <p class="param-value mb-2" x-show="state !== 'pending'" :class="valueClass" x-text="valueText">Caricamento dati...</p>
-                    <p class="muted-text mb-1 text-xs" x-show="state !== 'pending' && subText" x-text="subText"></p>
-                </article>
-            @empty
-                <p class="muted-text col-span-full rounded-xl border border-dashed border-white/20 px-4 py-6 text-sm">Nessun widget personalizzato trovato.</p>
-            @endforelse
-        </div>
-    </section>
-
     @if (! $hasConfig)
         <p class="muted-text rounded-xl border border-dashed border-white/20 px-4 py-6 text-sm">
             Configura URL e token API in <a class="underline" href="{{ route('settings.index') }}">Impostazioni</a> per vedere le entita disponibili.
@@ -201,6 +145,91 @@
                     }))
                     @php($envEndpoint = ($temperatureCandidate && $humidityCandidate) ? ($temperatureCandidate['entity_id'].'|'.$humidityCandidate['entity_id']) : null)
                     @php($existingEnvWidget = $envEndpoint ? $haEnvWidgets->get($envEndpoint) : null)
+                    @php($adsBlockedTodayCandidate = collect($deviceGroup['items'])->first(function ($item) {
+                        $domain = strtolower((string) ($item['domain'] ?? ''));
+                        $unit = strtolower(trim((string) ($item['unit'] ?? '')));
+                        $text = strtolower((string) (($item['friendly_name'] ?? '').' '.($item['entity_id'] ?? '')));
+                        return $domain === 'sensor'
+                            && $unit !== '%'
+                            && (str_contains($text, 'ads_blocked_today') || str_contains($text, 'annunci bloccati oggi') || str_contains($text, 'ads blocked today'));
+                    }))
+                    @php($adsPercentTodayCandidate = collect($deviceGroup['items'])->first(function ($item) use ($adsBlockedTodayCandidate) {
+                        $domain = strtolower((string) ($item['domain'] ?? ''));
+                        $entityId = strtolower((string) ($item['entity_id'] ?? ''));
+                        $unit = strtolower(trim((string) ($item['unit'] ?? '')));
+                        $text = strtolower((string) (($item['friendly_name'] ?? '').' '.($item['entity_id'] ?? '')));
+                        $blockedEntityId = strtolower((string) ($adsBlockedTodayCandidate['entity_id'] ?? ''));
+                        $looksPercent = $unit === '%'
+                            || str_contains($entityId, 'ads_percentage')
+                            || str_contains($entityId, 'ads_percent')
+                            || str_contains($entityId, 'percentage')
+                            || str_contains($text, 'percentuale')
+                            || str_contains($text, 'percentage');
+
+                        return $domain === 'sensor'
+                            && $looksPercent
+                            && ($blockedEntityId === '' || $entityId !== $blockedEntityId);
+                    }))
+                    @php($queriesTodayCandidate = collect($deviceGroup['items'])->first(function ($item) {
+                        $domain = strtolower((string) ($item['domain'] ?? ''));
+                        $text = strtolower((string) (($item['friendly_name'] ?? '').' '.($item['entity_id'] ?? '')));
+                        return $domain === 'sensor' && (str_contains($text, 'dns_queries_today') || str_contains($text, 'query dns oggi') || str_contains($text, 'queries today'));
+                    }))
+                    @php($queriesCachedCandidate = collect($deviceGroup['items'])->first(function ($item) {
+                        $domain = strtolower((string) ($item['domain'] ?? ''));
+                        $text = strtolower((string) (($item['friendly_name'] ?? '').' '.($item['entity_id'] ?? '')));
+                        return $domain === 'sensor' && (str_contains($text, 'queries_cached') || str_contains($text, 'cache') || str_contains($text, 'memorizzate'));
+                    }))
+                    @php($domainsBlockedCandidate = collect($deviceGroup['items'])->first(function ($item) {
+                        $domain = strtolower((string) ($item['domain'] ?? ''));
+                        $text = strtolower((string) (($item['friendly_name'] ?? '').' '.($item['entity_id'] ?? '')));
+                        return $domain === 'sensor' && (str_contains($text, 'domains_being_blocked') || str_contains($text, 'domains blocked') || str_contains($text, 'domini bloccati'));
+                    }))
+                    @php($piHoleEndpoint = ($adsBlockedTodayCandidate && $adsPercentTodayCandidate && $queriesTodayCandidate && $queriesCachedCandidate && $domainsBlockedCandidate) ? implode('|', [
+                        $adsBlockedTodayCandidate['entity_id'],
+                        $adsPercentTodayCandidate['entity_id'],
+                        $queriesTodayCandidate['entity_id'],
+                        $queriesCachedCandidate['entity_id'],
+                        $domainsBlockedCandidate['entity_id'],
+                    ]) : null)
+                    @php($existingPiHoleWidget = $piHoleEndpoint ? $haPiHoleWidgets->get($piHoleEndpoint) : null)
+                    @php($speedtestDownloadCandidate = collect($deviceGroup['items'])->first(function ($item) {
+                        $domain = strtolower((string) ($item['domain'] ?? ''));
+                        $text = strtolower((string) (($item['friendly_name'] ?? '').' '.($item['entity_id'] ?? '')));
+                        return $domain === 'sensor'
+                            && (str_contains($text, 'download') || str_contains($text, 'scarica'))
+                            && ! str_contains($text, 'upload')
+                            && ! str_contains($text, 'ping');
+                    }))
+                    @php($speedtestUploadCandidate = collect($deviceGroup['items'])->first(function ($item) use ($speedtestDownloadCandidate) {
+                        $domain = strtolower((string) ($item['domain'] ?? ''));
+                        $entityId = strtolower((string) ($item['entity_id'] ?? ''));
+                        $downloadEntityId = strtolower((string) ($speedtestDownloadCandidate['entity_id'] ?? ''));
+                        $text = strtolower((string) (($item['friendly_name'] ?? '').' '.($item['entity_id'] ?? '')));
+                        return $domain === 'sensor'
+                            && $entityId !== $downloadEntityId
+                            && (str_contains($text, 'upload') || str_contains($text, 'carica'))
+                            && ! str_contains($text, 'scarica')
+                            && ! str_contains($text, 'ping');
+                    }))
+                    @php($speedtestPingCandidate = collect($deviceGroup['items'])->first(function ($item) use ($speedtestDownloadCandidate, $speedtestUploadCandidate) {
+                        $domain = strtolower((string) ($item['domain'] ?? ''));
+                        $entityId = strtolower((string) ($item['entity_id'] ?? ''));
+                        $unit = strtolower(trim((string) ($item['unit'] ?? '')));
+                        $downloadEntityId = strtolower((string) ($speedtestDownloadCandidate['entity_id'] ?? ''));
+                        $uploadEntityId = strtolower((string) ($speedtestUploadCandidate['entity_id'] ?? ''));
+                        $text = strtolower((string) (($item['friendly_name'] ?? '').' '.($item['entity_id'] ?? '')));
+                        return $domain === 'sensor'
+                            && $entityId !== $downloadEntityId
+                            && $entityId !== $uploadEntityId
+                            && (str_contains($text, 'ping') || $unit === 'ms');
+                    }))
+                    @php($speedtestEndpoint = ($speedtestDownloadCandidate && $speedtestUploadCandidate && $speedtestPingCandidate) ? implode('|', [
+                        $speedtestDownloadCandidate['entity_id'],
+                        $speedtestUploadCandidate['entity_id'],
+                        $speedtestPingCandidate['entity_id'],
+                    ]) : null)
+                    @php($existingSpeedtestWidget = $speedtestEndpoint ? $haSpeedtestWidgets->get($speedtestEndpoint) : null)
                     @php($deviceFilterItems = $deviceGroup['items']->map(fn ($item) => [
                         'domain' => (string) ($item['domain'] ?? ''),
                         'state' => (string) ($item['state'] ?? ''),
@@ -224,6 +253,24 @@
                                         title="{{ ($existingEnvWidget && $existingEnvWidget->enabled) ? 'Disattiva widget clima' : 'Aggiungi widget clima' }}"
                                         aria-label="{{ ($existingEnvWidget && $existingEnvWidget->enabled) ? 'Disattiva widget clima' : 'Aggiungi widget clima' }}">
                                     {{ ($existingEnvWidget && $existingEnvWidget->enabled) ? '✓' : '+' }}
+                                </button>
+                            @endif
+                            @if ($piHoleEndpoint)
+                                <button type="button"
+                                        wire:click="togglePiHoleWidgetPreset('{{ $adsBlockedTodayCandidate['entity_id'] }}', '{{ $adsPercentTodayCandidate['entity_id'] }}', '{{ $queriesTodayCandidate['entity_id'] }}', '{{ $queriesCachedCandidate['entity_id'] }}', '{{ $domainsBlockedCandidate['entity_id'] }}', 30)"
+                                        class="btn-plus-toggle {{ ($existingPiHoleWidget && $existingPiHoleWidget->enabled) ? 'btn-plus-toggle-active' : '' }}"
+                                        title="{{ ($existingPiHoleWidget && $existingPiHoleWidget->enabled) ? 'Disattiva widget Pi-hole' : 'Aggiungi widget Pi-hole' }}"
+                                        aria-label="{{ ($existingPiHoleWidget && $existingPiHoleWidget->enabled) ? 'Disattiva widget Pi-hole' : 'Aggiungi widget Pi-hole' }}">
+                                    {{ ($existingPiHoleWidget && $existingPiHoleWidget->enabled) ? '✓' : '+' }}
+                                </button>
+                            @endif
+                            @if ($speedtestEndpoint)
+                                <button type="button"
+                                        wire:click="toggleSpeedtestWidgetPreset('{{ $speedtestDownloadCandidate['entity_id'] }}', '{{ $speedtestUploadCandidate['entity_id'] }}', '{{ $speedtestPingCandidate['entity_id'] }}', 60)"
+                                        class="btn-plus-toggle {{ ($existingSpeedtestWidget && $existingSpeedtestWidget->enabled) ? 'btn-plus-toggle-active' : '' }}"
+                                        title="{{ ($existingSpeedtestWidget && $existingSpeedtestWidget->enabled) ? 'Disattiva widget Speedtest' : 'Aggiungi widget Speedtest' }}"
+                                        aria-label="{{ ($existingSpeedtestWidget && $existingSpeedtestWidget->enabled) ? 'Disattiva widget Speedtest' : 'Aggiungi widget Speedtest' }}">
+                                    {{ ($existingSpeedtestWidget && $existingSpeedtestWidget->enabled) ? '✓' : '+' }}
                                 </button>
                             @endif
                         </div>

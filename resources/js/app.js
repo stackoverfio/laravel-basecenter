@@ -22,6 +22,10 @@ window.widgetCard = function widgetCard(initial) {
         showProgress: false,
         progressLabel: '',
         progressValue: 0,
+        showPiHoleCombo: false,
+        piHoleStats: [],
+        showSpeedtestCombo: false,
+        speedtestStats: [],
         canControl: false,
         canDim: false,
         canColor: false,
@@ -35,6 +39,8 @@ window.widgetCard = function widgetCard(initial) {
         colorTimer: null,
         entityDomain: '',
         isSceneCard: false,
+        isPiHole: false,
+        piHoleLogoUrl: '/media/pihole.svg',
         displayTitle: initial.title ?? '',
         metaText: `Refresh ogni ${initial.refreshSeconds}s`,
         metaTitle: '',
@@ -86,10 +92,15 @@ window.widgetCard = function widgetCard(initial) {
                 this.canControl = false;
                 this.canDim = false;
                 this.canColor = false;
+                this.showPiHoleCombo = false;
+                this.piHoleStats = [];
+                this.showSpeedtestCombo = false;
+                this.speedtestStats = [];
                 this.quickAction = 'toggle';
                 this.quickActionLabel = 'Toggle';
                 this.entityDomain = '';
                 this.isSceneCard = false;
+                this.isPiHole = false;
                 this.displayTitle = this.title;
                 this.metaTitle = '';
 
@@ -105,11 +116,16 @@ window.widgetCard = function widgetCard(initial) {
                         this.entityDomain = domain;
                         this.isSceneCard = domain === 'scene';
                         this.displayTitle = this.title;
+                        const liveFriendlyName = String(entity.friendly_name ?? '').trim();
+                        if (liveFriendlyName !== '') {
+                            this.displayTitle = liveFriendlyName;
+                        }
+                        this.isPiHole = this.detectPiHole(entityId, liveFriendlyName, this.displayTitle);
 
                         if (this.isSceneCard) {
                             const friendly = String(entity.friendly_name ?? '');
                             const fallbackTitle = this.resolveSceneTitle(friendly, entityId);
-                            this.displayTitle = (!this.title || this.title === entityId) ? fallbackTitle : this.title;
+                            this.displayTitle = liveFriendlyName !== '' ? liveFriendlyName : fallbackTitle;
                         }
 
                         const domainStyle = this.domainStyle(domain);
@@ -136,6 +152,8 @@ window.widgetCard = function widgetCard(initial) {
                         const tempUnit = String(temperature.unit_of_measurement ?? '°C');
                         const humState = String(humidity.state ?? '-');
                         const humUnit = String(humidity.unit_of_measurement ?? '%');
+                        const tempName = String(temperature.friendly_name ?? '');
+                        const humName = String(humidity.friendly_name ?? '');
 
                         const domainStyle = this.domainStyle('climate');
                         this.cardClass = domainStyle.cardClass;
@@ -156,10 +174,79 @@ window.widgetCard = function widgetCard(initial) {
                         this.canColor = false;
                         this.entityDomain = 'env_combo';
                         this.isSceneCard = false;
-                        this.displayTitle = this.title;
+                        this.isPiHole = false;
+                        this.showSpeedtestCombo = false;
+                        this.speedtestStats = [];
+                        this.displayTitle = this.resolveEnvComboTitle(tempName, humName, this.title);
                         this.controlPanelOpen = false;
                         this.metaText = data.checked_at ? new Date(data.checked_at).toLocaleTimeString() : '--:--:--';
                         this.metaTitle = `${temperature.entity_id ?? ''} | ${humidity.entity_id ?? ''}`.trim();
+                    } else if (this.type === 'ha_pihole_combo' && data.value && typeof data.value === 'object') {
+                        const pihole = data.value.metrics ?? {};
+                        const adsBlocked = pihole.ads_blocked_today ?? {};
+                        const adsPercent = pihole.ads_percent_today ?? {};
+                        const queriesToday = pihole.queries_today ?? {};
+                        const queriesCached = pihole.queries_cached ?? {};
+                        const domainsBlocked = pihole.domains_blocked ?? {};
+
+                        const domainStyle = this.domainStyle('sensor');
+                        this.cardClass = domainStyle.cardClass;
+                        this.valueClass = domainStyle.valueClass;
+                        this.domainChipText = 'DNS';
+                        this.domainChipClass = domainStyle.chipClass;
+                        this.statusClass = domainStyle.statusClass;
+                        this.isPiHole = true;
+                        this.entityDomain = 'pihole_combo';
+                        this.displayTitle = this.title;
+                        this.subText = '';
+                        this.canControl = false;
+                        this.canDim = false;
+                        this.canColor = false;
+                        this.controlPanelOpen = false;
+                        this.showPiHoleCombo = true;
+                        this.showSpeedtestCombo = false;
+                        this.speedtestStats = [];
+                        this.piHoleStats = [
+                            { key: 'ads_blocked_today', label: 'Annunci bloccati oggi', value: this.formatMetric(adsBlocked) },
+                            { key: 'ads_percent_today', label: 'Percentuale bloccata oggi', value: this.formatMetric(adsPercent) },
+                            { key: 'queries_today', label: 'Queries oggi', value: this.formatMetric(queriesToday) },
+                            { key: 'queries_cached', label: 'Queries in cache', value: this.formatMetric(queriesCached) },
+                            { key: 'domains_blocked', label: 'Domini bloccati', value: this.formatMetric(domainsBlocked) },
+                        ];
+                        this.valueText = this.piHoleStats[0]?.value ?? '-';
+                        this.metaText = data.checked_at ? new Date(data.checked_at).toLocaleTimeString() : '--:--:--';
+                        this.metaTitle = this.piHoleStats.map((item) => item.key).join(' | ');
+                    } else if (this.type === 'ha_speedtest_combo' && data.value && typeof data.value === 'object') {
+                        const speedtest = data.value.metrics ?? {};
+                        const download = speedtest.download ?? {};
+                        const upload = speedtest.upload ?? {};
+                        const ping = speedtest.ping ?? {};
+
+                        const domainStyle = this.domainStyle('sensor');
+                        this.cardClass = domainStyle.cardClass;
+                        this.valueClass = domainStyle.valueClass;
+                        this.domainChipText = 'SPD';
+                        this.domainChipClass = domainStyle.chipClass;
+                        this.statusClass = domainStyle.statusClass;
+                        this.isPiHole = false;
+                        this.entityDomain = 'speedtest_combo';
+                        this.displayTitle = this.title;
+                        this.subText = '';
+                        this.canControl = false;
+                        this.canDim = false;
+                        this.canColor = false;
+                        this.controlPanelOpen = false;
+                        this.showPiHoleCombo = false;
+                        this.piHoleStats = [];
+                        this.showSpeedtestCombo = true;
+                        this.speedtestStats = [
+                            { key: 'download', icon: 'down', label: 'Download', value: this.formatMetric(download) },
+                            { key: 'upload', icon: 'up', label: 'Upload', value: this.formatMetric(upload) },
+                            { key: 'ping', icon: 'ping', label: 'Ping', value: this.formatMetric(ping) },
+                        ];
+                        this.valueText = this.speedtestStats[0]?.value ?? '-';
+                        this.metaText = data.checked_at ? new Date(data.checked_at).toLocaleTimeString() : '--:--:--';
+                        this.metaTitle = this.speedtestStats.map((item) => item.key).join(' | ');
                     } else {
                         this.valueText = typeof data.value === 'object'
                             ? JSON.stringify(data.value)
@@ -167,6 +254,11 @@ window.widgetCard = function widgetCard(initial) {
                         this.subText = '';
                         this.entityDomain = '';
                         this.isSceneCard = false;
+                        this.isPiHole = false;
+                        this.showPiHoleCombo = false;
+                        this.piHoleStats = [];
+                        this.showSpeedtestCombo = false;
+                        this.speedtestStats = [];
                         this.displayTitle = this.title;
                         this.metaText = data.checked_at ? new Date(data.checked_at).toLocaleTimeString() : 'Disponibile';
                         this.metaTitle = '';
@@ -176,6 +268,11 @@ window.widgetCard = function widgetCard(initial) {
                     this.subText = '';
                     this.entityDomain = '';
                     this.isSceneCard = false;
+                    this.isPiHole = false;
+                    this.showPiHoleCombo = false;
+                    this.piHoleStats = [];
+                    this.showSpeedtestCombo = false;
+                    this.speedtestStats = [];
                     this.displayTitle = this.title;
                     this.metaText = data.error ?? `Refresh ogni ${this.refreshSeconds}s`;
                     this.metaTitle = '';
@@ -192,9 +289,25 @@ window.widgetCard = function widgetCard(initial) {
                 this.subText = '';
                 this.entityDomain = '';
                 this.isSceneCard = false;
+                this.isPiHole = false;
+                this.showPiHoleCombo = false;
+                this.piHoleStats = [];
+                this.showSpeedtestCombo = false;
+                this.speedtestStats = [];
                 this.displayTitle = this.title;
                 this.metaText = error.message;
             }
+        },
+
+        formatMetric(metric) {
+            const state = String(metric?.state ?? '-');
+            const unit = String(metric?.unit_of_measurement ?? '').trim();
+            return unit !== '' ? `${state} ${unit}` : state;
+        },
+
+        detectPiHole(entityId, friendlyName, displayTitle) {
+            const text = `${entityId || ''} ${friendlyName || ''} ${displayTitle || ''}`.toLowerCase();
+            return text.includes('pi-hole') || text.includes('pihole');
         },
 
         resolveSceneTitle(friendlyName, entityId) {
@@ -210,6 +323,37 @@ window.widgetCard = function widgetCard(initial) {
                 .replace(/\s+/g, ' ')
                 .trim()
                 .replace(/\b\w/g, (char) => char.toUpperCase());
+        },
+
+        resolveEnvComboTitle(tempFriendlyName, humFriendlyName, fallbackTitle) {
+            const clean = (value) => String(value || '')
+                .toLowerCase()
+                .replace(/\b(temperature|temperatura|humidity|umidita|umidità|temp|humid)\b/g, '')
+                .replace(/[._-]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            const toTitle = (value) => String(value || '')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .replace(/\b\w/g, (char) => char.toUpperCase());
+
+            const a = clean(tempFriendlyName);
+            const b = clean(humFriendlyName);
+
+            if (a && b && (a === b || a.includes(b) || b.includes(a))) {
+                return toTitle(a.length >= b.length ? a : b);
+            }
+            if (a && !b) {
+                return toTitle(a);
+            }
+            if (b && !a) {
+                return toTitle(b);
+            }
+            if (a && b) {
+                return toTitle(`${a} / ${b}`);
+            }
+
+            return String(fallbackTitle || 'Ambiente');
         },
 
         applyControls(domain, attributes, capabilities) {

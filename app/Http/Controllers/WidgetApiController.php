@@ -35,6 +35,8 @@ class WidgetApiController extends Controller
             'json' => $this->fromJsonEndpoint($widget),
             'ha_entity' => $this->fromHomeAssistantEntity($widget),
             'ha_env_combo' => $this->fromHomeAssistantEnvCombo($widget),
+            'ha_pihole_combo' => $this->fromHomeAssistantPiHoleCombo($widget),
+            'ha_speedtest_combo' => $this->fromHomeAssistantSpeedtestCombo($widget),
             default => response()->json([
                 'status' => 'error',
                 'message' => 'Tipo widget non supportato',
@@ -244,6 +246,148 @@ class WidgetApiController extends Controller
                         'friendly_name' => (string) data_get($humAttributes, 'friendly_name', $humidityEntityId),
                         'state' => (string) data_get($humidity, 'state', 'unknown'),
                         'unit_of_measurement' => (string) data_get($humAttributes, 'unit_of_measurement', '%'),
+                    ],
+                ],
+                'checked_at' => now()->toIso8601String(),
+            ]);
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'status' => 'offline',
+                'message' => 'Errore connessione Home Assistant.',
+                'error' => $exception->getMessage(),
+            ], 503);
+        }
+    }
+
+    private function fromHomeAssistantPiHoleCombo(Widget $widget): JsonResponse
+    {
+        $endpoint = trim((string) $widget->endpoint_url);
+        $parts = array_map('trim', explode('|', $endpoint));
+        if (count($parts) !== 5 || collect($parts)->contains(fn ($item) => $item === '')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Configurazione widget Pi-hole non valida.',
+            ], 422);
+        }
+
+        [$adsBlockedTodayEntityId, $adsPercentTodayEntityId, $queriesTodayEntityId, $queriesCachedEntityId, $domainsBlockedEntityId] = $parts;
+
+        $config = HomeAssistantConfig::current();
+        if (! $config || ! $config->enabled) {
+            return response()->json([
+                'status' => 'pending',
+                'message' => 'Home Assistant non configurato.',
+            ], 422);
+        }
+
+        try {
+            $states = [
+                'ads_blocked_today' => $this->fetchHomeAssistantState($config, $adsBlockedTodayEntityId),
+                'ads_percent_today' => $this->fetchHomeAssistantState($config, $adsPercentTodayEntityId),
+                'queries_today' => $this->fetchHomeAssistantState($config, $queriesTodayEntityId),
+                'queries_cached' => $this->fetchHomeAssistantState($config, $queriesCachedEntityId),
+                'domains_blocked' => $this->fetchHomeAssistantState($config, $domainsBlockedEntityId),
+            ];
+
+            if (collect($states)->contains(fn ($item) => ! is_array($item))) {
+                return response()->json([
+                    'status' => 'offline',
+                    'message' => 'Entita Pi-hole non raggiungibili.',
+                    'entities' => $parts,
+                ], 503);
+            }
+
+            $normalize = function (array $payload, string $fallbackEntityId): array {
+                $attributes = (array) data_get($payload, 'attributes', []);
+                return [
+                    'entity_id' => (string) data_get($payload, 'entity_id', $fallbackEntityId),
+                    'friendly_name' => (string) data_get($attributes, 'friendly_name', $fallbackEntityId),
+                    'state' => (string) data_get($payload, 'state', 'unknown'),
+                    'unit_of_measurement' => (string) data_get($attributes, 'unit_of_measurement', ''),
+                ];
+            };
+
+            return response()->json([
+                'status' => 'ok',
+                'value' => [
+                    'domain' => 'pihole_combo',
+                    'metrics' => [
+                        'ads_blocked_today' => $normalize($states['ads_blocked_today'], $adsBlockedTodayEntityId),
+                        'ads_percent_today' => $normalize($states['ads_percent_today'], $adsPercentTodayEntityId),
+                        'queries_today' => $normalize($states['queries_today'], $queriesTodayEntityId),
+                        'queries_cached' => $normalize($states['queries_cached'], $queriesCachedEntityId),
+                        'domains_blocked' => $normalize($states['domains_blocked'], $domainsBlockedEntityId),
+                    ],
+                ],
+                'checked_at' => now()->toIso8601String(),
+            ]);
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'status' => 'offline',
+                'message' => 'Errore connessione Home Assistant.',
+                'error' => $exception->getMessage(),
+            ], 503);
+        }
+    }
+
+    private function fromHomeAssistantSpeedtestCombo(Widget $widget): JsonResponse
+    {
+        $endpoint = trim((string) $widget->endpoint_url);
+        $parts = array_map('trim', explode('|', $endpoint));
+        if (count($parts) !== 3 || collect($parts)->contains(fn ($item) => $item === '')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Configurazione widget Speedtest non valida.',
+            ], 422);
+        }
+
+        [$downloadEntityId, $uploadEntityId, $pingEntityId] = $parts;
+
+        $config = HomeAssistantConfig::current();
+        if (! $config || ! $config->enabled) {
+            return response()->json([
+                'status' => 'pending',
+                'message' => 'Home Assistant non configurato.',
+            ], 422);
+        }
+
+        try {
+            $states = [
+                'download' => $this->fetchHomeAssistantState($config, $downloadEntityId),
+                'upload' => $this->fetchHomeAssistantState($config, $uploadEntityId),
+                'ping' => $this->fetchHomeAssistantState($config, $pingEntityId),
+            ];
+
+            if (collect($states)->contains(fn ($item) => ! is_array($item))) {
+                return response()->json([
+                    'status' => 'offline',
+                    'message' => 'Entita Speedtest non raggiungibili.',
+                    'entities' => $parts,
+                ], 503);
+            }
+
+            $normalize = function (array $payload, string $fallbackEntityId): array {
+                $attributes = (array) data_get($payload, 'attributes', []);
+                return [
+                    'entity_id' => (string) data_get($payload, 'entity_id', $fallbackEntityId),
+                    'friendly_name' => (string) data_get($attributes, 'friendly_name', $fallbackEntityId),
+                    'state' => (string) data_get($payload, 'state', 'unknown'),
+                    'unit_of_measurement' => (string) data_get($attributes, 'unit_of_measurement', ''),
+                ];
+            };
+
+            return response()->json([
+                'status' => 'ok',
+                'value' => [
+                    'domain' => 'speedtest_combo',
+                    'metrics' => [
+                        'download' => $normalize($states['download'], $downloadEntityId),
+                        'upload' => $normalize($states['upload'], $uploadEntityId),
+                        'ping' => $normalize($states['ping'], $pingEntityId),
                     ],
                 ],
                 'checked_at' => now()->toIso8601String(),

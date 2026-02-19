@@ -221,7 +221,7 @@ class BaseCenterApp extends Component
                 Rule::unique('widgets', 'key')->ignore($widgetId),
             ],
             'widgetForm.title' => ['required', 'string', 'max:120'],
-            'widgetForm.type' => ['required', Rule::in(['json', 'ha_entity', 'ha_env_combo'])],
+            'widgetForm.type' => ['required', Rule::in(['json', 'ha_entity', 'ha_env_combo', 'ha_pihole_combo', 'ha_speedtest_combo'])],
             'widgetForm.endpoint_url' => ['nullable', 'string', 'max:2048'],
             'widgetForm.refresh_seconds' => ['required', 'integer', 'min:5', 'max:3600'],
             'widgetForm.order' => ['required', 'integer', 'min:0', 'max:100000'],
@@ -258,6 +258,36 @@ class BaseCenterApp extends Component
             if (! preg_match('/^[a-z0-9_]+\.[a-z0-9_]+$/i', $parts[0]) || ! preg_match('/^[a-z0-9_]+\.[a-z0-9_]+$/i', $parts[1])) {
                 $this->addError('widgetForm.endpoint_url', 'Entita non valide per ha_env_combo.');
                 return;
+            }
+        }
+
+        if ($type === 'ha_pihole_combo') {
+            $parts = array_map('trim', explode('|', $endpoint));
+            if (count($parts) !== 5 || collect($parts)->contains(fn ($item) => $item === '')) {
+                $this->addError('widgetForm.endpoint_url', 'Per ha_pihole_combo usa 5 entita separate da |.');
+                return;
+            }
+
+            foreach ($parts as $entityId) {
+                if (! preg_match('/^[a-z0-9_]+\.[a-z0-9_]+$/i', $entityId)) {
+                    $this->addError('widgetForm.endpoint_url', 'Entita non valide per ha_pihole_combo.');
+                    return;
+                }
+            }
+        }
+
+        if ($type === 'ha_speedtest_combo') {
+            $parts = array_map('trim', explode('|', $endpoint));
+            if (count($parts) !== 3 || collect($parts)->contains(fn ($item) => $item === '')) {
+                $this->addError('widgetForm.endpoint_url', 'Per ha_speedtest_combo usa 3 entita separate da |.');
+                return;
+            }
+
+            foreach ($parts as $entityId) {
+                if (! preg_match('/^[a-z0-9_]+\.[a-z0-9_]+$/i', $entityId)) {
+                    $this->addError('widgetForm.endpoint_url', 'Entita non valide per ha_speedtest_combo.');
+                    return;
+                }
             }
         }
 
