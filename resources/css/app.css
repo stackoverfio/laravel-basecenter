@@ -148,6 +148,28 @@
         border: 1px solid rgba(16, 185, 129, 0.28);
     }
 
+    .status-bubble {
+        @apply inline-flex h-3.5 w-3.5 rounded-full border;
+    }
+
+    .status-bubble-online {
+        background: rgba(16, 185, 129, 0.9);
+        border-color: rgba(52, 211, 153, 0.95);
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.18);
+    }
+
+    .status-bubble-offline {
+        background: rgba(244, 63, 94, 0.92);
+        border-color: rgba(251, 113, 133, 0.95);
+        box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.18);
+    }
+
+    .status-bubble-pending {
+        background: rgba(245, 158, 11, 0.9);
+        border-color: rgba(252, 211, 77, 0.95);
+        box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
+    }
+
     .domain-chip {
         @apply inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-[10px] font-bold uppercase tracking-tight;
         background: rgba(255, 255, 255, 0.08);
@@ -193,11 +215,110 @@
         border-color: rgba(16, 185, 129, 0.35);
     }
 
+    .scene-card-widget {
+        @apply p-3;
+        background: color-mix(in srgb, var(--glass) 70%, #0a0f1b 30%);
+    }
+
+    .scene-card-button {
+        @apply flex min-h-[104px] w-full items-center justify-center rounded-xl px-4 py-6 text-center transition;
+        color: var(--text);
+        background: transparent;
+        border: 0;
+    }
+
+    .scene-card-button:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.04);
+    }
+
+    .scene-card-button:active:not(:disabled) {
+        transform: translateY(1px) scale(0.995);
+    }
+
+    .scene-card-button:disabled {
+        @apply cursor-not-allowed opacity-65;
+    }
+
+    .scene-card-title {
+        @apply text-xl font-extrabold tracking-tight sm:text-2xl;
+        font-family: 'Roboto Condensed', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+    }
+
+    .google-search-floating {
+        @apply flex flex-col items-center gap-2 px-1 py-1 sm:gap-3;
+    }
+
+    .google-search-brand {
+        @apply select-none;
+    }
+
+    .google-search-brand-logo {
+        @apply h-auto w-[260px] max-w-[72vw] sm:w-[320px];
+        filter: none;
+    }
+
+    .google-search-leading {
+        @apply inline-flex h-10 w-10 items-center justify-center rounded-full text-2xl font-semibold;
+        color: #e5e7eb;
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    .google-search-form {
+        @apply grid w-full max-w-4xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-full px-3 py-2;
+        background: rgba(73, 79, 88, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        box-shadow: 0 16px 30px rgba(2, 8, 23, 0.25);
+    }
+
+    .google-search-input {
+        @apply h-10 w-full border-0 bg-transparent px-1 text-base focus:outline-none focus:ring-0 sm:text-lg;
+        color: #f1f5f9;
+    }
+
+    .google-search-input::placeholder {
+        color: rgba(226, 232, 240, 0.74);
+    }
+
+    .google-search-submit {
+        @apply inline-flex h-10 w-10 items-center justify-center rounded-full transition;
+        color: #e2e8f0;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .google-search-submit:hover {
+        background: rgba(255, 255, 255, 0.2);
+    }
+
     .toolbar-sticky {
-        @apply sticky top-3 z-20 rounded-xl border p-2 sm:p-3;
+        @apply sticky z-20 rounded-xl border p-2 sm:p-3;
+        top: 5.75rem;
         border-color: var(--line);
         background: color-mix(in srgb, var(--glass) 94%, #0b1220 6%);
         backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        will-change: backdrop-filter, -webkit-backdrop-filter;
+    }
+
+    .glass-header.sticky,
+    .toolbar-sticky {
+        transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, backdrop-filter 180ms ease;
+    }
+
+    .glass-header.sticky.is-stuck,
+    .toolbar-sticky.is-stuck {
+        background: color-mix(in srgb, var(--glass) 42%, #040811 58%);
+        border-color: color-mix(in srgb, var(--line) 72%, #e2e8f0 28%);
+        backdrop-filter: saturate(140%) blur(28px);
+        box-shadow: 0 12px 28px rgba(2, 8, 23, 0.38);
+    }
+
+    .toolbar-sticky.is-stuck {
+        background: rgba(3, 6, 14, 0.86);
+        border-color: color-mix(in srgb, var(--line) 62%, #e2e8f0 38%);
+        backdrop-filter: saturate(150%) blur(36px);
+        -webkit-backdrop-filter: saturate(150%) blur(36px);
+        box-shadow: 0 14px 30px rgba(2, 8, 23, 0.48);
     }
 
     .meta-details {
@@ -248,6 +369,30 @@
         box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
     }
 
+    html:not(.dark) .glass-header {
+        background: rgba(255, 255, 255, 0.9);
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1);
+    }
+
+    html:not(.dark) .toolbar-sticky {
+        background: rgba(255, 255, 255, 0.9);
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1);
+    }
+
+    html:not(.dark) .glass-header.sticky.is-stuck,
+    html:not(.dark) .toolbar-sticky.is-stuck {
+        background: rgba(255, 255, 255, 0.995);
+        border-color: rgba(71, 85, 105, 0.28);
+        box-shadow: 0 12px 26px rgba(15, 23, 42, 0.18);
+    }
+
+    html:not(.dark) .toolbar-sticky.is-stuck {
+        background: rgba(255, 255, 255, 0.97);
+        border-color: rgba(71, 85, 105, 0.34);
+        -webkit-backdrop-filter: saturate(120%) blur(22px);
+        box-shadow: 0 12px 26px rgba(15, 23, 42, 0.22);
+    }
+
     html:not(.dark) .btn-secondary,
     html:not(.dark) .tab-btn,
     html:not(.dark) .check-field,
@@ -261,6 +406,49 @@
         border: 1px solid rgba(71, 85, 105, 0.35);
         font-weight: 800;
     }
+
+    html:not(.dark) .scene-card-widget {
+        background: rgba(255, 255, 255, 0.94);
+    }
+
+    html:not(.dark) .scene-card-button {
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+    }
+
+    html:not(.dark) .scene-card-button:hover:not(:disabled) {
+        background: rgba(15, 23, 42, 0.04);
+    }
+
+    html:not(.dark) .google-search-form {
+        background: rgba(226, 232, 240, 0.92);
+        border-color: rgba(100, 116, 139, 0.32);
+        box-shadow: 0 14px 30px rgba(15, 23, 42, 0.12);
+    }
+
+    html:not(.dark) .google-search-input,
+    html:not(.dark) .google-search-submit {
+        color: #0f172a;
+    }
+
+    html:not(.dark) .google-search-leading {
+        color: #334155;
+        background: rgba(15, 23, 42, 0.08);
+    }
+
+    html:not(.dark) .google-search-submit {
+        background: rgba(15, 23, 42, 0.06);
+        border-color: rgba(71, 85, 105, 0.24);
+    }
+
+    html:not(.dark) .google-search-submit:hover {
+        background: rgba(15, 23, 42, 0.12);
+    }
+}
+
+html.dark .google-search-brand-logo {
+    filter: brightness(0) invert(1);
 }
 
 @keyframes shimmer {

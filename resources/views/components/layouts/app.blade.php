@@ -4,6 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $title ?? 'Base Center' }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
+    <link rel="shortcut icon" href="{{ asset('favicon.svg') }}">
     <script>
         (() => {
             const stored = localStorage.getItem('theme');
@@ -22,7 +24,7 @@
         $isSettingsPage = request()->routeIs('settings.*');
     @endphp
     <div class="mx-auto w-full max-w-7xl px-4 pb-12 pt-6 sm:px-6 lg:px-8">
-        <header class="glass-header mb-6 flex items-center justify-between">
+        <header class="glass-header sticky top-3 z-30 mb-6 flex items-center justify-between">
             <div class="flex items-center gap-3">
                 <a href="{{ route('dashboard') }}" class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10" title="Torna alla dashboard" aria-label="Torna alla dashboard">
                     <svg viewBox="0 0 24 24" class="h-5 w-5 text-main" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -90,6 +92,35 @@
                 </button>
             </nav>
         </header>
+
+        @if ($isDashboardRoute && ! $isEditorMode && ! $isHomeAssistantPage && ! $isSettingsPage)
+            <section class="google-search-floating mb-8"
+                     x-data="{ query: '' }">
+                <div class="google-search-brand" aria-hidden="true">
+                    <img src="{{ asset('media/google-logo.svg') }}" alt="" class="google-search-brand-logo" />
+                </div>
+                <form class="google-search-form"
+                      @submit.prevent="
+                        const value = query.trim();
+                        if (!value) return;
+                        window.open(`https://www.google.com/search?q=${encodeURIComponent(value)}`, '_blank', 'noopener');
+                        query = '';
+                      ">
+                    <span class="google-search-leading" aria-hidden="true">+</span>
+                    <input type="text"
+                           class="google-search-input"
+                           x-model="query"
+                           placeholder="Cerca su Google..."
+                           autocomplete="off"
+                           aria-label="Cerca su Google" />
+                    <button type="submit" class="google-search-submit" aria-label="Avvia ricerca Google">
+                        <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z" />
+                        </svg>
+                    </button>
+                </form>
+            </section>
+        @endif
 
         @if (session('status'))
             <div x-data="{ show: true }"

@@ -221,7 +221,7 @@ class BaseCenterApp extends Component
                 Rule::unique('widgets', 'key')->ignore($widgetId),
             ],
             'widgetForm.title' => ['required', 'string', 'max:120'],
-            'widgetForm.type' => ['required', Rule::in(['json', 'ha_entity'])],
+            'widgetForm.type' => ['required', Rule::in(['json', 'ha_entity', 'ha_env_combo'])],
             'widgetForm.endpoint_url' => ['nullable', 'string', 'max:2048'],
             'widgetForm.refresh_seconds' => ['required', 'integer', 'min:5', 'max:3600'],
             'widgetForm.order' => ['required', 'integer', 'min:0', 'max:100000'],
@@ -246,6 +246,19 @@ class BaseCenterApp extends Component
         if ($type === 'ha_entity' && $endpoint !== '' && ! preg_match('/^[a-z0-9_]+\.[a-z0-9_]+$/i', $endpoint)) {
             $this->addError('widgetForm.endpoint_url', 'Per ha_entity usa entity_id valido (es. sensor.temperature).');
             return;
+        }
+
+        if ($type === 'ha_env_combo') {
+            $parts = array_map('trim', explode('|', $endpoint, 2));
+            if (count($parts) !== 2 || $parts[0] === '' || $parts[1] === '') {
+                $this->addError('widgetForm.endpoint_url', 'Per ha_env_combo usa formato sensor.temp|sensor.humidity');
+                return;
+            }
+
+            if (! preg_match('/^[a-z0-9_]+\.[a-z0-9_]+$/i', $parts[0]) || ! preg_match('/^[a-z0-9_]+\.[a-z0-9_]+$/i', $parts[1])) {
+                $this->addError('widgetForm.endpoint_url', 'Entita non valide per ha_env_combo.');
+                return;
+            }
         }
 
         $payload = [

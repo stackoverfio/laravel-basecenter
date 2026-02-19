@@ -33,6 +33,9 @@ window.widgetCard = function widgetCard(initial) {
         controlBusy: false,
         dimmerTimer: null,
         colorTimer: null,
+        entityDomain: '',
+        isSceneCard: false,
+        displayTitle: initial.title ?? '',
         metaText: `Refresh ogni ${initial.refreshSeconds}s`,
         metaTitle: '',
         timer: null,
@@ -85,6 +88,9 @@ window.widgetCard = function widgetCard(initial) {
                 this.canColor = false;
                 this.quickAction = 'toggle';
                 this.quickActionLabel = 'Toggle';
+                this.entityDomain = '';
+                this.isSceneCard = false;
+                this.displayTitle = this.title;
                 this.metaTitle = '';
 
                 if (this.state === 'ok') {
@@ -96,6 +102,15 @@ window.widgetCard = function widgetCard(initial) {
                         const domain = String(entity.domain ?? (entityId.includes('.') ? entityId.split('.')[0] : 'sensor'));
                         const attributes = entity.attributes ?? {};
                         const capabilities = entity.capabilities ?? {};
+                        this.entityDomain = domain;
+                        this.isSceneCard = domain === 'scene';
+                        this.displayTitle = this.title;
+
+                        if (this.isSceneCard) {
+                            const friendly = String(entity.friendly_name ?? '');
+                            const fallbackTitle = this.resolveSceneTitle(friendly, entityId);
+                            this.displayTitle = (!this.title || this.title === entityId) ? fallbackTitle : this.title;
+                        }
 
                         const domainStyle = this.domainStyle(domain);
                         this.cardClass = domainStyle.cardClass;
@@ -106,24 +121,62 @@ window.widgetCard = function widgetCard(initial) {
 
                         this.valueText = this.formatHaValue(domain, rawState, unit, attributes, capabilities);
                         this.metaText = data.checked_at
-                            ? `Aggiornato: ${new Date(data.checked_at).toLocaleTimeString()}`
-                            : 'Aggiornato';
+                            ? new Date(data.checked_at).toLocaleTimeString()
+                            : '--:--:--';
                         this.metaTitle = entityId;
                         this.statusClass = domainStyle.statusClass;
                         this.applyDomainLayout(domain, rawState, attributes, unit, capabilities);
                         this.applyControls(domain, attributes, capabilities);
                         this.applyQuickAction(domain, rawState);
+                    } else if (this.type === 'ha_env_combo' && data.value && typeof data.value === 'object') {
+                        const env = data.value;
+                        const temperature = env.temperature ?? {};
+                        const humidity = env.humidity ?? {};
+                        const tempState = String(temperature.state ?? '-');
+                        const tempUnit = String(temperature.unit_of_measurement ?? '°C');
+                        const humState = String(humidity.state ?? '-');
+                        const humUnit = String(humidity.unit_of_measurement ?? '%');
+
+                        const domainStyle = this.domainStyle('climate');
+                        this.cardClass = domainStyle.cardClass;
+                        this.valueClass = domainStyle.valueClass;
+                        this.domainChipText = 'ENV';
+                        this.domainChipClass = domainStyle.chipClass;
+                        this.statusClass = domainStyle.statusClass;
+
+                        this.valueText = `${tempState}${tempUnit ? ` ${tempUnit}` : ''} · ${humState}${humUnit ? ` ${humUnit}` : ''}`;
+                        this.showMetrics = false;
+                        this.metricLeftLabel = '';
+                        this.metricLeftValue = '';
+                        this.metricRightLabel = '';
+                        this.metricRightValue = '';
+                        this.subText = '';
+                        this.canControl = false;
+                        this.canDim = false;
+                        this.canColor = false;
+                        this.entityDomain = 'env_combo';
+                        this.isSceneCard = false;
+                        this.displayTitle = this.title;
+                        this.controlPanelOpen = false;
+                        this.metaText = data.checked_at ? new Date(data.checked_at).toLocaleTimeString() : '--:--:--';
+                        this.metaTitle = `${temperature.entity_id ?? ''} | ${humidity.entity_id ?? ''}`.trim();
                     } else {
                         this.valueText = typeof data.value === 'object'
                             ? JSON.stringify(data.value)
                             : String(data.value ?? 'OK');
                         this.subText = '';
-                        this.metaText = data.checked_at ? `Aggiornato: ${new Date(data.checked_at).toLocaleTimeString()}` : 'Disponibile';
+                        this.entityDomain = '';
+                        this.isSceneCard = false;
+                        this.displayTitle = this.title;
+                        this.metaText = data.checked_at ? new Date(data.checked_at).toLocaleTimeString() : 'Disponibile';
                         this.metaTitle = '';
                     }
                 } else {
                     this.valueText = data.message ?? 'Errore';
                     this.subText = '';
+                    this.entityDomain = '';
+                    this.isSceneCard = false;
+                    this.displayTitle = this.title;
                     this.metaText = data.error ?? `Refresh ogni ${this.refreshSeconds}s`;
                     this.metaTitle = '';
                 }
@@ -137,8 +190,26 @@ window.widgetCard = function widgetCard(initial) {
                 this.domainChipText = 'ERR';
                 this.domainChipClass = 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300';
                 this.subText = '';
+                this.entityDomain = '';
+                this.isSceneCard = false;
+                this.displayTitle = this.title;
                 this.metaText = error.message;
             }
+        },
+
+        resolveSceneTitle(friendlyName, entityId) {
+            const friendly = String(friendlyName || '').trim();
+            const id = String(entityId || '').trim();
+            if (friendly && friendly.toLowerCase() !== id.toLowerCase()) {
+                return friendly;
+            }
+
+            const suffix = id.includes('.') ? id.split('.').slice(1).join('.') : id;
+            return suffix
+                .replace(/[._-]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .replace(/\b\w/g, (char) => char.toUpperCase());
         },
 
         applyControls(domain, attributes, capabilities) {
@@ -146,6 +217,14 @@ window.widgetCard = function widgetCard(initial) {
                 this.canControl = Boolean(capabilities.controllable ?? true);
                 this.canDim = false;
                 this.canColor = false;
+                return;
+            }
+
+            if (domain === 'scene') {
+                this.canControl = Boolean(capabilities.controllable ?? true);
+                this.canDim = false;
+                this.canColor = false;
+                this.controlPanelOpen = false;
                 return;
             }
 
@@ -172,6 +251,12 @@ window.widgetCard = function widgetCard(initial) {
         },
 
         applyQuickAction(domain, rawState) {
+            if (domain === 'scene' && this.canControl) {
+                this.quickAction = 'turn_on';
+                this.quickActionLabel = 'Esegui';
+                return;
+            }
+
             if ((domain !== 'switch' && domain !== 'light') || !this.canControl) {
                 this.quickAction = 'toggle';
                 this.quickActionLabel = 'Toggle';
@@ -251,6 +336,10 @@ window.widgetCard = function widgetCard(initial) {
                 return normalized === 'on' ? 'Attivo' : (normalized === 'off' ? 'Disattivo' : state);
             }
 
+            if (domain === 'scene') {
+                return normalized === 'unavailable' ? 'Unavailable' : 'Pronta';
+            }
+
             return state;
         },
 
@@ -272,6 +361,10 @@ window.widgetCard = function widgetCard(initial) {
             }
 
             if (domain === 'person' || domain === 'device_tracker' || domain === 'binary_sensor' || domain === 'switch') {
+                return this.formatHaState(domain, rawState);
+            }
+
+            if (domain === 'scene') {
                 return this.formatHaState(domain, rawState);
             }
 
@@ -431,6 +524,13 @@ window.widgetCard = function widgetCard(initial) {
                     chipText: 'CLM',
                     chipClass: 'bg-cyan-200 text-cyan-900 dark:bg-cyan-500/20 dark:text-cyan-300',
                 },
+                scene: {
+                    cardClass: 'border-fuchsia-300 dark:border-fuchsia-700/50',
+                    valueClass: 'text-fuchsia-700 dark:text-fuchsia-300',
+                    statusClass: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/20 dark:text-fuchsia-300',
+                    chipText: 'SCN',
+                    chipClass: 'bg-fuchsia-200 text-fuchsia-900 dark:bg-fuchsia-500/20 dark:text-fuchsia-300',
+                },
             };
 
             return styles[domain] ?? {
@@ -443,6 +543,36 @@ window.widgetCard = function widgetCard(initial) {
         },
     };
 };
+
+const updateStickyState = () => {
+    document.querySelectorAll('.glass-header.sticky, .toolbar-sticky').forEach((el) => {
+        const computedTop = parseFloat(window.getComputedStyle(el).top || '0');
+        const rect = el.getBoundingClientRect();
+        const isStuck = window.scrollY > 0 && rect.top <= computedTop + 1;
+        el.classList.toggle('is-stuck', isStuck);
+
+        // Force sticky backdrop styles inline for browsers that ignore class-only updates.
+        if (el.classList.contains('toolbar-sticky')) {
+            if (isStuck) {
+                el.style.backdropFilter = 'saturate(150%) blur(40px)';
+                el.style.webkitBackdropFilter = 'saturate(150%) blur(40px)';
+                el.style.backgroundColor = document.documentElement.classList.contains('dark')
+                    ? 'rgba(3, 6, 14, 0.88)'
+                    : 'rgba(255, 255, 255, 0.96)';
+            } else {
+                el.style.backdropFilter = '';
+                el.style.webkitBackdropFilter = '';
+                el.style.backgroundColor = '';
+            }
+        }
+    });
+};
+
+window.addEventListener('scroll', updateStickyState, { passive: true });
+window.addEventListener('resize', updateStickyState);
+document.addEventListener('DOMContentLoaded', () => requestAnimationFrame(updateStickyState));
+document.addEventListener('livewire:navigated', () => requestAnimationFrame(updateStickyState));
+document.addEventListener('livewire:initialized', () => requestAnimationFrame(updateStickyState));
 
 window.Alpine = Alpine;
 window.Livewire = Livewire;

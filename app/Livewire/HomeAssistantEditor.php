@@ -51,7 +51,7 @@ class HomeAssistantEditor extends Component
         $this->lastError = $freshConfig?->last_error;
     }
 
-    public function toggleWidgetPreset(string $entityId, int $refreshSeconds = 15, ?bool $currentlyEnabled = null): void
+    public function toggleWidgetPreset(string $entityId, int $refreshSeconds = 15): void
     {
         $entityId = trim($entityId);
         if ($entityId === '') {
@@ -62,6 +62,9 @@ class HomeAssistantEditor extends Component
         $title = collect((array) data_get($this->discovery, 'integrable_entities', []))
             ->firstWhere('entity_id', $entityId)['friendly_name'] ?? $entityId;
         $title = trim((string) $title);
+        if ($title === '' || strcasecmp($title, $entityId) === 0) {
+            $title = $this->formatEntityLabel($entityId);
+        }
 
         $existing = Widget::query()
             ->where('type', 'ha_entity')
@@ -69,10 +72,9 @@ class HomeAssistantEditor extends Component
             ->first();
 
         if ($existing) {
-            $nextEnabled = $currentlyEnabled === null ? ! $existing->enabled : ! $currentlyEnabled;
-            $existing->update(['enabled' => $nextEnabled]);
-            $label = $existing->enabled ? 'attivato' : 'disattivato';
-            session()->flash('status', "Widget '{$existing->title}' {$label}.");
+            $removedTitle = $existing->title;
+            $existing->delete();
+            session()->flash('status', "Widget '{$removedTitle}' rimosso da Base.");
 
             return;
         }
@@ -106,10 +108,81 @@ class HomeAssistantEditor extends Component
         session()->flash('status', "Widget '{$title}' aggiunto a Base.");
     }
 
+    private function formatEntityLabel(string $entityId): string
+    {
+        $suffix = Str::contains($entityId, '.')
+            ? Str::after($entityId, '.')
+            : $entityId;
+
+        return Str::of($suffix)
+            ->replace(['.', '_', '-'], ' ')
+            ->squish()
+            ->title()
+            ->toString();
+    }
+
+    public function toggleEnvWidgetPreset(string $temperatureEntityId, string $humidityEntityId, int $refreshSeconds = 20): void
+    {
+        $temperatureEntityId = trim($temperatureEntityId);
+        $humidityEntityId = trim($humidityEntityId);
+        if ($temperatureEntityId === '' || $humidityEntityId === '') {
+            session()->flash('status', 'Dati widget combinato non validi.');
+
+            return;
+        }
+
+        $endpoint = $temperatureEntityId.'|'.$humidityEntityId;
+        $deviceName = collect((array) data_get($this->discovery, 'integrable_entities', []))
+            ->firstWhere('entity_id', $temperatureEntityId)['device_name'] ?? '';
+        $title = trim((string) $deviceName) !== '' ? trim((string) $deviceName) : 'Ambiente';
+
+        $existing = Widget::query()
+            ->where('type', 'ha_env_combo')
+            ->where('endpoint_url', $endpoint)
+            ->first();
+
+        if ($existing) {
+            $removedTitle = $existing->title;
+            $existing->delete();
+            session()->flash('status', "Widget '{$removedTitle}' rimosso da Base.");
+
+            return;
+        }
+
+        $baseKey = Str::of((string) $deviceName)
+            ->replace('.', '_')
+            ->replace('-', '_')
+            ->replace(' ', '_')
+            ->lower()
+            ->toString();
+        $baseKey = $baseKey !== '' ? "{$baseKey}_clima" : 'env_combo';
+
+        $key = $baseKey;
+        $suffix = 2;
+        while (Widget::query()->where('key', $key)->exists()) {
+            $key = "{$baseKey}_{$suffix}";
+            $suffix++;
+        }
+
+        $maxOrder = (int) Widget::query()->max('order');
+
+        Widget::query()->create([
+            'key' => $key,
+            'title' => $title,
+            'type' => 'ha_env_combo',
+            'endpoint_url' => $endpoint,
+            'refresh_seconds' => max(5, min(3600, $refreshSeconds)),
+            'order' => $maxOrder + 10,
+            'enabled' => true,
+        ]);
+
+        session()->flash('status', "Widget '{$title}' aggiunto a Base.");
+    }
+
     public function render()
     {
         $customWidgets = Widget::query()
-            ->where('type', 'ha_entity')
+            ->whereIn('type', ['ha_entity', 'ha_env_combo'])
             ->ordered()
             ->get(['id', 'key', 'title', 'type', 'refresh_seconds', 'enabled', 'endpoint_url']);
 
@@ -118,9 +191,15 @@ class HomeAssistantEditor extends Component
             ->get(['id', 'endpoint_url', 'enabled'])
             ->keyBy('endpoint_url');
 
+        $haEnvWidgets = Widget::query()
+            ->where('type', 'ha_env_combo')
+            ->get(['id', 'endpoint_url', 'enabled'])
+            ->keyBy('endpoint_url');
+
         $view = view('livewire.home-assistant-editor', [
             'customWidgets' => $customWidgets,
             'haWidgets' => $haWidgets,
+            'haEnvWidgets' => $haEnvWidgets,
         ]);
 
         if ($this->embedded) {
@@ -178,6 +257,7 @@ class HomeAssistantEditor extends Component
                     'device_key' => Str::of($deviceName)->lower()->replace(' ', '_')->replace('-', '_')->toString(),
                     'state' => (string) ($entity['state'] ?? 'unknown'),
                     'unit' => (string) data_get($attributes, 'unit_of_measurement', ''),
+                    'device_class' => (string) data_get($attributes, 'device_class', ''),
                     'is_numeric' => is_numeric($entity['state'] ?? null),
                     'capabilities' => $this->resolveCapabilities($domain, $attributes),
                 ];
@@ -189,7 +269,7 @@ class HomeAssistantEditor extends Component
                 ->sortByDesc('count')
                 ->values();
 
-            $integrableDomains = ['sensor', 'binary_sensor', 'switch', 'light', 'climate', 'cover', 'fan', 'person', 'device_tracker'];
+            $integrableDomains = ['sensor', 'binary_sensor', 'switch', 'light', 'climate', 'cover', 'fan', 'person', 'device_tracker', 'scene'];
 
             $integrableEntities = $entities
                 ->whereIn('domain', $integrableDomains)
@@ -536,6 +616,14 @@ class HomeAssistantEditor extends Component
         }
 
         if ($domain === 'switch') {
+            return [
+                'controllable' => true,
+                'supports_dimmer' => false,
+                'supports_color' => false,
+            ];
+        }
+
+        if ($domain === 'scene') {
             return [
                 'controllable' => true,
                 'supports_dimmer' => false,

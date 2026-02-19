@@ -34,6 +34,7 @@ class WidgetApiController extends Controller
         return match ($widget->type) {
             'json' => $this->fromJsonEndpoint($widget),
             'ha_entity' => $this->fromHomeAssistantEntity($widget),
+            'ha_env_combo' => $this->fromHomeAssistantEnvCombo($widget),
             default => response()->json([
                 'status' => 'error',
                 'message' => 'Tipo widget non supportato',
@@ -61,6 +62,7 @@ class WidgetApiController extends Controller
         return match ($domain) {
             'switch' => $this->performSwitchAction($entityId, (string) $payload['action']),
             'light' => $this->performLightAction($entityId, (string) $payload['action'], $payload['value'] ?? null),
+            'scene' => $this->performSceneAction($entityId, (string) $payload['action']),
             default => response()->json([
                 'status' => 'error',
                 'message' => 'Nessuna azione supportata per questo dominio.',
@@ -186,6 +188,94 @@ class WidgetApiController extends Controller
         }
     }
 
+    private function fromHomeAssistantEnvCombo(Widget $widget): JsonResponse
+    {
+        $endpoint = trim((string) $widget->endpoint_url);
+        if (! str_contains($endpoint, '|')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Configurazione widget combinato non valida.',
+            ], 422);
+        }
+
+        [$temperatureEntityId, $humidityEntityId] = array_map('trim', explode('|', $endpoint, 2));
+        if ($temperatureEntityId === '' || $humidityEntityId === '') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Configurazione widget combinato incompleta.',
+            ], 422);
+        }
+
+        $config = HomeAssistantConfig::current();
+        if (! $config || ! $config->enabled) {
+            return response()->json([
+                'status' => 'pending',
+                'message' => 'Home Assistant non configurato.',
+            ], 422);
+        }
+
+        try {
+            $temperature = $this->fetchHomeAssistantState($config, $temperatureEntityId);
+            $humidity = $this->fetchHomeAssistantState($config, $humidityEntityId);
+
+            if (! $temperature || ! $humidity) {
+                return response()->json([
+                    'status' => 'offline',
+                    'message' => 'Entita clima non raggiungibili.',
+                    'entities' => [$temperatureEntityId, $humidityEntityId],
+                ], 503);
+            }
+
+            $tempAttributes = (array) data_get($temperature, 'attributes', []);
+            $humAttributes = (array) data_get($humidity, 'attributes', []);
+
+            return response()->json([
+                'status' => 'ok',
+                'value' => [
+                    'domain' => 'env_combo',
+                    'temperature' => [
+                        'entity_id' => (string) data_get($temperature, 'entity_id', $temperatureEntityId),
+                        'friendly_name' => (string) data_get($tempAttributes, 'friendly_name', $temperatureEntityId),
+                        'state' => (string) data_get($temperature, 'state', 'unknown'),
+                        'unit_of_measurement' => (string) data_get($tempAttributes, 'unit_of_measurement', '°C'),
+                    ],
+                    'humidity' => [
+                        'entity_id' => (string) data_get($humidity, 'entity_id', $humidityEntityId),
+                        'friendly_name' => (string) data_get($humAttributes, 'friendly_name', $humidityEntityId),
+                        'state' => (string) data_get($humidity, 'state', 'unknown'),
+                        'unit_of_measurement' => (string) data_get($humAttributes, 'unit_of_measurement', '%'),
+                    ],
+                ],
+                'checked_at' => now()->toIso8601String(),
+            ]);
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'status' => 'offline',
+                'message' => 'Errore connessione Home Assistant.',
+                'error' => $exception->getMessage(),
+            ], 503);
+        }
+    }
+
+    private function fetchHomeAssistantState(HomeAssistantConfig $config, string $entityId): ?array
+    {
+        $response = Http::timeout(8)
+            ->acceptJson()
+            ->withToken($config->access_token)
+            ->baseUrl($config->base_url)
+            ->get('/api/states/'.$entityId);
+
+        if (! $response->successful()) {
+            return null;
+        }
+
+        $payload = $response->json();
+
+        return is_array($payload) ? $payload : null;
+    }
+
     private function resolveCapabilities(string $domain, array $attributes): array
     {
         $supportedModes = collect(data_get($attributes, 'supported_color_modes', []))
@@ -216,6 +306,15 @@ class WidgetApiController extends Controller
         }
 
         if ($domain === 'switch') {
+            return [
+                'controllable' => true,
+                'supports_dimmer' => false,
+                'supports_color' => false,
+                'supported_color_modes' => [],
+            ];
+        }
+
+        if ($domain === 'scene') {
             return [
                 'controllable' => true,
                 'supports_dimmer' => false,
@@ -276,6 +375,20 @@ class WidgetApiController extends Controller
         }
 
         return $this->callHomeAssistantService('light', $service, $data);
+    }
+
+    private function performSceneAction(string $entityId, string $action): JsonResponse
+    {
+        $service = match ($action) {
+            'turn_on', 'activate' => 'turn_on',
+            default => null,
+        };
+
+        if (! $service) {
+            return response()->json(['status' => 'error', 'message' => 'Azione scena non valida.'], 422);
+        }
+
+        return $this->callHomeAssistantService('scene', $service, ['entity_id' => $entityId]);
     }
 
     private function callHomeAssistantService(string $domain, string $service, array $data): JsonResponse

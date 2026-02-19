@@ -27,6 +27,7 @@
         'climate' => ['label' => 'Clima', 'chip' => 'CLM', 'style' => 'border-cyan-300 dark:border-cyan-700/50 text-cyan-700 dark:text-cyan-300'],
         'cover' => ['label' => 'Cover', 'chip' => 'CVR', 'style' => 'border-violet-300 dark:border-violet-700/50 text-violet-700 dark:text-violet-300'],
         'fan' => ['label' => 'Ventole', 'chip' => 'FAN', 'style' => 'border-orange-300 dark:border-orange-700/50 text-orange-700 dark:text-orange-300'],
+        'scene' => ['label' => 'Scene', 'chip' => 'SCN', 'style' => 'border-fuchsia-300 dark:border-fuchsia-700/50 text-fuchsia-700 dark:text-fuchsia-300'],
     ];
 @endphp
 
@@ -69,6 +70,7 @@
         <div class="mb-4 flex flex-wrap gap-2">
             <button type="button" class="tab-btn" :class="activeType === 'all' ? 'tab-btn-active' : ''" @click="activeType = 'all'">Tipi: Tutti</button>
             <button type="button" class="tab-btn" :class="activeType === 'ha_entity' ? 'tab-btn-active' : ''" @click="activeType = 'ha_entity'">HA Entity</button>
+            <button type="button" class="tab-btn" :class="activeType === 'ha_env_combo' ? 'tab-btn-active' : ''" @click="activeType = 'ha_env_combo'">HA Env Combo</button>
         </div>
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 sm:gap-4">
@@ -83,7 +85,11 @@
                             <span class="domain-chip" :class="domainChipClass" x-text="domainChipText"></span>
                             <h3 class="text-main text-sm font-semibold leading-snug break-words" x-text="title"></h3>
                         </div>
-                        <span class="state-pill" :class="statusClass" x-text="stateLabel"></span>
+                        <span class="status-bubble"
+                              :class="state === 'ok' ? 'status-bubble-online' : (state === 'pending' ? 'status-bubble-pending' : 'status-bubble-offline')"
+                              :title="`${stateLabel} - ${metaText}`"
+                              :aria-label="`${stateLabel} - ${metaText}`"></span>
+                        <span class="sr-only" x-text="`${stateLabel} - ${metaText}`"></span>
                     </div>
 
                     <template x-if="state === 'pending'">
@@ -94,7 +100,6 @@
                     </template>
                     <p class="param-value mb-2" x-show="state !== 'pending'" :class="valueClass" x-text="valueText">Caricamento dati...</p>
                     <p class="muted-text mb-1 text-xs" x-show="state !== 'pending' && subText" x-text="subText"></p>
-                    <p class="muted-text text-xs" :title="metaTitle" x-text="metaText">Refresh</p>
                 </article>
             @empty
                 <p class="muted-text col-span-full rounded-xl border border-dashed border-white/20 px-4 py-6 text-sm">Nessun widget personalizzato trovato.</p>
@@ -162,6 +167,40 @@
                 @foreach ($groupsByDevice as $deviceGroup)
                     @php($availableCount = collect($deviceGroup['items'])->filter(fn ($item) => strtolower((string) ($item['state'] ?? '')) !== 'unavailable')->count())
                     @php($totalCount = count($deviceGroup['items']))
+                    @php($temperatureCandidate = collect($deviceGroup['items'])->first(function ($item) {
+                        $domain = strtolower((string) ($item['domain'] ?? ''));
+                        $unit = strtolower(trim((string) ($item['unit'] ?? '')));
+                        $name = strtolower((string) ($item['friendly_name'] ?? ''));
+                        $entityId = strtolower((string) ($item['entity_id'] ?? ''));
+                        $deviceClass = strtolower((string) ($item['device_class'] ?? ''));
+                        $state = (string) ($item['state'] ?? '');
+                        $isBattery = str_contains($name, 'battery') || str_contains($entityId, 'battery') || $deviceClass === 'battery';
+                        $looksTemp = $deviceClass === 'temperature'
+                            || str_contains($name, 'temperatura')
+                            || str_contains($name, 'temperature')
+                            || str_contains($entityId, 'temperature')
+                            || $unit === '°c'
+                            || $unit === 'c'
+                            || str_contains($unit, '°c');
+                        return $domain === 'sensor' && ! $isBattery && $looksTemp && is_numeric($state);
+                    }))
+                    @php($humidityCandidate = collect($deviceGroup['items'])->first(function ($item) {
+                        $domain = strtolower((string) ($item['domain'] ?? ''));
+                        $unit = strtolower(trim((string) ($item['unit'] ?? '')));
+                        $name = strtolower((string) ($item['friendly_name'] ?? ''));
+                        $entityId = strtolower((string) ($item['entity_id'] ?? ''));
+                        $deviceClass = strtolower((string) ($item['device_class'] ?? ''));
+                        $state = (string) ($item['state'] ?? '');
+                        $isBattery = str_contains($name, 'battery') || str_contains($entityId, 'battery') || $deviceClass === 'battery';
+                        $looksHumidity = $deviceClass === 'humidity'
+                            || str_contains($name, 'humidity')
+                            || str_contains($name, 'umid')
+                            || str_contains($entityId, 'humidity')
+                            || str_contains($entityId, 'umid');
+                        return $domain === 'sensor' && ! $isBattery && is_numeric($state) && ($looksHumidity || str_contains($unit, '%'));
+                    }))
+                    @php($envEndpoint = ($temperatureCandidate && $humidityCandidate) ? ($temperatureCandidate['entity_id'].'|'.$humidityCandidate['entity_id']) : null)
+                    @php($existingEnvWidget = $envEndpoint ? $haEnvWidgets->get($envEndpoint) : null)
                     @php($deviceFilterItems = $deviceGroup['items']->map(fn ($item) => [
                         'domain' => (string) ($item['domain'] ?? ''),
                         'state' => (string) ($item['state'] ?? ''),
@@ -171,11 +210,22 @@
                     ])->values())
                     <section wire:key="ha-device-{{ md5((string) $deviceGroup['name']) }}" x-show="deviceVisible(@js($deviceFilterItems))" class="device-group">
                         <div class="mb-4 flex items-center justify-between gap-3 border-b border-white/10 pb-3">
-                            <h3 class="text-main text-base font-semibold">{{ $deviceGroup['name'] }}</h3>
-                            <span class="muted-text text-xs">
-                                {{ $availableCount }}/{{ $totalCount }} visibili
-                                <span x-show="hideUnavailable">· {{ $totalCount - $availableCount }} unavailable</span>
-                            </span>
+                            <div>
+                                <h3 class="text-main text-base font-semibold">{{ $deviceGroup['name'] }}</h3>
+                                <span class="muted-text text-xs">
+                                    {{ $availableCount }}/{{ $totalCount }} visibili
+                                    <span x-show="hideUnavailable">· {{ $totalCount - $availableCount }} unavailable</span>
+                                </span>
+                            </div>
+                            @if ($envEndpoint)
+                                <button type="button"
+                                        wire:click="toggleEnvWidgetPreset('{{ $temperatureCandidate['entity_id'] }}', '{{ $humidityCandidate['entity_id'] }}', 20)"
+                                        class="btn-plus-toggle {{ ($existingEnvWidget && $existingEnvWidget->enabled) ? 'btn-plus-toggle-active' : '' }}"
+                                        title="{{ ($existingEnvWidget && $existingEnvWidget->enabled) ? 'Disattiva widget clima' : 'Aggiungi widget clima' }}"
+                                        aria-label="{{ ($existingEnvWidget && $existingEnvWidget->enabled) ? 'Disattiva widget clima' : 'Aggiungi widget clima' }}">
+                                    {{ ($existingEnvWidget && $existingEnvWidget->enabled) ? '✓' : '+' }}
+                                </button>
+                            @endif
                         </div>
 
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -191,7 +241,9 @@
                                             <span class="domain-chip">{{ $meta['chip'] }}</span>
                                             <h4 class="text-main text-sm font-semibold leading-snug break-words">{{ $entity['friendly_name'] }}</h4>
                                         </div>
-                                        <span class="state-pill">Online</span>
+                                        <span class="status-bubble status-bubble-online"
+                                              title="Online - {{ $lastCheckedAt ?? '--:--:--' }}"
+                                              aria-label="Online - {{ $lastCheckedAt ?? '--:--:--' }}"></span>
                                     </div>
 
                                     <p class="param-value mb-2">{{ $entity['state'] }} {{ $entity['unit'] }}</p>
@@ -215,7 +267,7 @@
                                     <div class="mt-3 flex items-center justify-between gap-3">
                                         <span class="muted-text text-xs">{{ ($existing && $existing->enabled) ? 'In Base' : 'Aggiungi a Base' }}</span>
                                         <button type="button"
-                                                wire:click="toggleWidgetPreset('{{ $entity['entity_id'] }}', 15, {{ ($existing && $existing->enabled) ? 'true' : 'false' }})"
+                                                wire:click="toggleWidgetPreset('{{ $entity['entity_id'] }}', 15)"
                                                 class="btn-plus-toggle {{ ($existing && $existing->enabled) ? 'btn-plus-toggle-active' : '' }}"
                                                 title="{{ ($existing && $existing->enabled) ? 'Rimuovi da Base' : 'Aggiungi a Base' }}"
                                                 aria-label="{{ ($existing && $existing->enabled) ? 'Rimuovi da Base' : 'Aggiungi a Base' }}">

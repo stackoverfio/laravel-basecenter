@@ -51,7 +51,7 @@
             </div>
         </section>
 
-        <section x-data="{ activeTab: 'all', matches(type) { return this.activeTab === 'all' || this.activeTab === type; } }">
+        <section x-data="{ activeTab: 'all', matches(type) { return this.activeTab === 'all' || (this.activeTab === 'ha_entity' ? ['ha_entity', 'ha_env_combo'].includes(type) : this.activeTab === type); } }">
             <div class="mb-3 flex items-center justify-between">
                 <h2 class="text-base font-semibold text-main">Status Widgets</h2>
                 <p class="muted-text text-xs">Aggiornamento automatico</p>
@@ -62,7 +62,7 @@
                     Tutti ({{ $enabledWidgets->count() }})
                 </button>
                 <button type="button" class="tab-btn" :class="activeTab === 'ha_entity' ? 'tab-btn-active' : ''" @click="activeTab = 'ha_entity'">
-                    Home Assistant ({{ $enabledWidgets->where('type', 'ha_entity')->count() }})
+                    Home Assistant ({{ $enabledWidgets->whereIn('type', ['ha_entity', 'ha_env_combo'])->count() }})
                 </button>
                 <button type="button" class="tab-btn" :class="activeTab === 'json' ? 'tab-btn-active' : ''" @click="activeTab = 'json'">
                     JSON API ({{ $enabledWidgets->where('type', 'json')->count() }})
@@ -75,66 +75,83 @@
                             x-init="init()"
                             x-show="matches(type)"
                             class="glass-panel"
-                            :class="cardClass">
-                        <div class="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
-                            <div class="flex min-w-0 items-center gap-2">
-                                <span class="domain-chip" :class="domainChipClass" x-text="domainChipText"></span>
-                                <h3 class="text-sm font-semibold text-main" x-text="title"></h3>
-                            </div>
-                            <span class="state-pill" :class="statusClass" x-text="stateLabel"></span>
-                        </div>
-
-                        <template x-if="state === 'pending'">
-                            <div class="mb-3 space-y-2">
-                                <div class="skeleton h-6 w-1/2"></div>
-                                <div class="skeleton h-4 w-2/3"></div>
+                            :class="[cardClass, isSceneCard ? 'scene-card-widget' : '']">
+                        <template x-if="isSceneCard">
+                            <div>
+                                <button type="button"
+                                        class="scene-card-button"
+                                        :disabled="controlBusy || !canControl"
+                                        @click="sendAction(quickAction)">
+                                    <span class="scene-card-title" x-text="displayTitle"></span>
+                                </button>
                             </div>
                         </template>
-                        <p class="param-value mb-2" x-show="state !== 'pending'" :class="valueClass" x-text="valueText">Caricamento dati...</p>
-                        <p class="muted-text mb-1 text-xs" x-show="state !== 'pending' && subText" x-text="subText"></p>
 
-                        <div class="mb-2 grid grid-cols-2 gap-2" x-show="showMetrics">
-                            <div class="rounded-lg border border-white/15 bg-white/[0.03] px-2 py-1.5">
-                                <p class="muted-text text-[10px] uppercase tracking-wide" x-text="metricLeftLabel"></p>
-                                <p class="text-xs font-semibold text-main" x-text="metricLeftValue"></p>
-                            </div>
-                            <div class="rounded-lg border border-white/15 bg-white/[0.03] px-2 py-1.5">
-                                <p class="muted-text text-[10px] uppercase tracking-wide" x-text="metricRightLabel"></p>
-                                <p class="text-xs font-semibold text-main" x-text="metricRightValue"></p>
-                            </div>
-                        </div>
+                        <template x-if="!isSceneCard">
+                            <div>
+                                <div class="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                                    <div class="flex min-w-0 items-center gap-2">
+                                        <span class="domain-chip" :class="domainChipClass" x-text="domainChipText"></span>
+                                        <h3 class="text-sm font-semibold text-main" x-text="title"></h3>
+                                    </div>
+                                    <span class="status-bubble"
+                                          :class="state === 'ok' ? 'status-bubble-online' : (state === 'pending' ? 'status-bubble-pending' : 'status-bubble-offline')"
+                                          :title="`${stateLabel} - ${metaText}`"
+                                          :aria-label="`${stateLabel} - ${metaText}`"></span>
+                                    <span class="sr-only" x-text="`${stateLabel} - ${metaText}`"></span>
+                                </div>
 
-                        <div class="mb-2" x-show="showProgress">
-                            <div class="muted-text mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide">
-                                <span x-text="progressLabel"></span>
-                                <span x-text="`${progressValue}%`"></span>
-                            </div>
-                            <div class="h-2 overflow-hidden rounded-full bg-white/15">
-                                <div class="h-full rounded-full bg-yellow-500 transition-all duration-300" :style="`width: ${progressValue}%`"></div>
-                            </div>
-                        </div>
+                                <template x-if="state === 'pending'">
+                                    <div class="mb-3 space-y-2">
+                                        <div class="skeleton h-6 w-1/2"></div>
+                                        <div class="skeleton h-4 w-2/3"></div>
+                                    </div>
+                                </template>
+                                <p class="param-value mb-2" x-show="state !== 'pending'" :class="valueClass" x-text="valueText">Caricamento dati...</p>
+                                <p class="muted-text mb-1 text-xs" x-show="state !== 'pending' && subText" x-text="subText"></p>
 
-                        <div class="mb-2 space-y-2" x-show="canControl && state !== 'pending'">
-                            <div class="flex flex-wrap gap-2">
-                                <button type="button" class="btn-secondary" :disabled="controlBusy" @click="sendAction(quickAction)">
-                                    <span x-show="!controlBusy" x-text="quickActionLabel"></span>
-                                    <span x-show="controlBusy" class="inline-flex items-center gap-1"><span class="spinner"></span>Invio</span>
-                                </button>
-                                <button type="button" class="btn-secondary" x-show="canDim || canColor" @click="controlPanelOpen = !controlPanelOpen">
-                                    <span x-text="controlPanelOpen ? 'Chiudi' : 'Controlli'"></span>
-                                </button>
-                            </div>
-                            <div class="flex items-center gap-2" x-show="controlPanelOpen && canDim">
-                                <input type="range" min="0" max="100" step="1" x-model.number="dimmerValue" @input="queueDimmerUpdate()" :disabled="controlBusy" class="w-full accent-yellow-500" />
-                                <span class="muted-text w-12 text-right text-xs" x-text="`${dimmerValue}%`"></span>
-                            </div>
-                            <div class="flex items-center gap-2" x-show="controlPanelOpen && canColor">
-                                <input type="color" x-model="colorHex" @input="queueColorUpdate()" :disabled="controlBusy" class="h-9 w-12 rounded border border-white/20 bg-white/10 p-1" />
-                                <span class="muted-text text-xs" x-text="colorHex.toUpperCase()"></span>
-                            </div>
-                        </div>
+                                <div class="mb-2 grid grid-cols-2 gap-2" x-show="showMetrics">
+                                    <div class="rounded-lg border border-white/15 bg-white/[0.03] px-2 py-1.5">
+                                        <p class="muted-text text-[10px] uppercase tracking-wide" x-text="metricLeftLabel"></p>
+                                        <p class="text-xs font-semibold text-main" x-text="metricLeftValue"></p>
+                                    </div>
+                                    <div class="rounded-lg border border-white/15 bg-white/[0.03] px-2 py-1.5">
+                                        <p class="muted-text text-[10px] uppercase tracking-wide" x-text="metricRightLabel"></p>
+                                        <p class="text-xs font-semibold text-main" x-text="metricRightValue"></p>
+                                    </div>
+                                </div>
 
-                        <p class="muted-text text-xs" :title="metaTitle" x-text="metaText">Refresh</p>
+                                <div class="mb-2" x-show="showProgress">
+                                    <div class="muted-text mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide">
+                                        <span x-text="progressLabel"></span>
+                                        <span x-text="`${progressValue}%`"></span>
+                                    </div>
+                                    <div class="h-2 overflow-hidden rounded-full bg-white/15">
+                                        <div class="h-full rounded-full bg-yellow-500 transition-all duration-300" :style="`width: ${progressValue}%`"></div>
+                                    </div>
+                                </div>
+
+                                <div class="mb-2 space-y-2" x-show="canControl && state !== 'pending'">
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button" class="btn-secondary" :disabled="controlBusy" @click="sendAction(quickAction)">
+                                            <span x-show="!controlBusy" x-text="quickActionLabel"></span>
+                                            <span x-show="controlBusy" class="inline-flex items-center gap-1"><span class="spinner"></span>Invio</span>
+                                        </button>
+                                        <button type="button" class="btn-secondary" x-show="canDim || canColor" @click="controlPanelOpen = !controlPanelOpen">
+                                            <span x-text="controlPanelOpen ? 'Chiudi' : 'Controlli'"></span>
+                                        </button>
+                                    </div>
+                                    <div class="flex items-center gap-2" x-show="controlPanelOpen && canDim">
+                                        <input type="range" min="0" max="100" step="1" x-model.number="dimmerValue" @input="queueDimmerUpdate()" :disabled="controlBusy" class="w-full accent-yellow-500" />
+                                        <span class="muted-text w-12 text-right text-xs" x-text="`${dimmerValue}%`"></span>
+                                    </div>
+                                    <div class="flex items-center gap-2" x-show="controlPanelOpen && canColor">
+                                        <input type="color" x-model="colorHex" @input="queueColorUpdate()" :disabled="controlBusy" class="h-9 w-12 rounded border border-white/20 bg-white/10 p-1" />
+                                        <span class="muted-text text-xs" x-text="colorHex.toUpperCase()"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
                     </article>
                 @empty
                     <p class="muted-text col-span-full rounded-xl border border-dashed border-white/20 px-4 py-6 text-sm">Nessun widget configurato.</p>
@@ -332,12 +349,13 @@
                             <select class="input" wire:model.live="widgetForm.type">
                                 <option value="json">json</option>
                                 <option value="ha_entity">ha_entity</option>
+                                <option value="ha_env_combo">ha_env_combo</option>
                             </select>
                             @error('widgetForm.type') <p class="mt-1 text-xs text-rose-300">{{ $message }}</p> @enderror
                         </label>
                         <label>
                             <span class="muted-text mb-1 block text-xs font-medium">Endpoint / Entity ID</span>
-                            <input type="text" class="input" wire:model="widgetForm.endpoint_url" placeholder="https://... o sensor.nome" />
+                            <input type="text" class="input" wire:model="widgetForm.endpoint_url" placeholder="https://... o sensor.nome o sensor.temp|sensor.humidity" />
                             @error('widgetForm.endpoint_url') <p class="mt-1 text-xs text-rose-300">{{ $message }}</p> @enderror
                         </label>
                     </div>
